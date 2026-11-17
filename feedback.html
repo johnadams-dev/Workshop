@@ -473,17 +473,22 @@ async function loadBrowse() {
   }
 }
 
+// What was done, on every completed item, for everyone (John Adams, 2026-11-17: only managers saw it)
+function resolutionHtml(item) {
+  if (item.status !== 'resolved') return '';
+  const d = item.resolved_at
+    ? new Date(item.resolved_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    : '';
+  return `
+    <div class="resolution-display" style="margin-top:8px" onclick="event.stopPropagation()">
+      <div class="resolution-by">✓ Completed${item.resolved_by ? ' by ' + esc(item.resolved_by) : ''}${d ? ' · ' + d : ''}</div>
+      ${item.resolution_note ? `<div class="resolution-note-text">${esc(item.resolution_note)}</div>` : ''}
+    </div>`;
+}
+
 function mgrControlsHtml(item) {
   if (item.status === 'resolved') {
-    const d = item.resolved_at
-      ? new Date(item.resolved_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-      : '';
-    return `
-      <div class="resolution-display">
-        <div class="resolution-by">✓ Completed${item.resolved_by ? ' by ' + esc(item.resolved_by) : ''}${d ? ' · ' + d : ''}</div>
-        <div class="resolution-note-text">${esc(item.resolution_note || '')}</div>
-        <button class="mgr-btn mgr-btn-reopen" style="margin-top:8px" onclick="reopenItem('${item.id}')">↩ Reopen</button>
-      </div>`;
+    return `<button class="mgr-btn mgr-btn-reopen" onclick="reopenItem('${item.id}')">↩ Reopen</button>`;
   }
   const progressOpt = `<option value="open"${item.status==='open'?' selected':''}>Open</option>
     <option value="in_progress"${item.status==='in_progress'?' selected':''}>In Progress</option>
@@ -554,6 +559,7 @@ function renderFeed() {
         </div>
         <div class="feed-summary">${esc(item.summary)}</div>
         <div class="feed-by">${esc(item.submitted_by)} · ${ds}</div>
+        ${resolutionHtml(item)}
         ${voteLine}
         ${(item.description || item.screenshot)
           ? `<div class="feed-desc" id="desc-${item.id}" onclick="event.stopPropagation()">
