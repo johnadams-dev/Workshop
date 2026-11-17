@@ -243,13 +243,14 @@ async function renderToday() {
   try {
     const d = await Auth.api(`/recruit-pipeline/today${TODAY_OWNER ? `?owner=${TODAY_OWNER}` : ''}`);
     const el = document.getElementById('today-list');
-    if (!d.prospects.length) { el.innerHTML = `<div class="empty">Nothing due${TODAY_OWNER === 'mine' ? ' for you' : ''}. ${TODAY_OWNER === 'mine' ? '<a href="#" onclick="TODAY_OWNER=\'\';renderToday();return false">See everyone\'s</a>' : ''}</div>`; return; }
-    el.innerHTML = `<div class="list">${d.prospects.map(p => `
+    const mine = TODAY_OWNER === 'mine';
+    const unreached = d.unreached || [];
+    const card = (p, line1) => `
       <div class="card${isExp(p) ? ' exp' : ''}">
         <div class="who" onclick="openProspect(${p.id})">
           <div class="name">${esc(p.full_name)} ${stageTag(p)}${tagsFor(p)}</div>
           ${isExp(p) ? expLine(p) : ''}
-          <div class="meta">${esc(p.next_action || '')} · <span class="${p.next_action_at < d.today ? 'overdue' : ''}">due ${fmtDate(p.next_action_at)}</span>${p.owner_name ? ` · ${esc(p.owner_name)}` : ''}</div>
+          <div class="meta">${line1}${p.owner_name ? ` · ${esc(p.owner_name)}` : ''}</div>
           <div class="meta">${esc([p.city, p.county && `${p.county} County`].filter(Boolean).join(', '))}${p.phone_e164 ? ` · ${fmtPhone(p.phone_e164)}` : ' · no phone'}${p.last_touch_at ? ` · last touch ${fmtDate(p.last_touch_at)}` : ''}</div>
         </div>
         <div class="act">
@@ -258,7 +259,22 @@ async function renderToday() {
           ${isExp(p) ? prepBtn(p) : ''}
           <button class="btn sm" onclick="openProspect(${p.id}, true)">Log contact</button>
         </div>
-      </div>`).join('')}</div>`;
+      </div>`;
+    // Not reached yet: website sign-ups and Hot prospects nobody has talked with (see the server's CONNECTED_SQL).
+    const tried = p => {
+      const parts = [p.calls_out && `${p.calls_out} call${p.calls_out === 1 ? '' : 's'}`, p.texts_out && `${p.texts_out} text${p.texts_out === 1 ? '' : 's'}`].filter(Boolean);
+      return parts.length ? `Tried ${parts.join(' and ')}, no conversation yet` : '<strong>Not called or texted yet</strong>';
+    };
+    const since = p => `${p.source === 'website' ? 'Signed up on the website' : 'Hot'} · in the pipeline since ${fmtDate(String(p.created_at).slice(0, 10))}`;
+    const unreachedHtml = unreached.length ? `<div class="box"><h3>Not reached yet (${unreached.length})</h3>
+        <div class="small muted" style="margin-bottom:8px">Website sign-ups and Hot prospects nobody has had a conversation with: no answered call, no text or email back, no meeting. They stay here until someone talks with them — log the call as "Talked" when you do.</div>
+        <div class="list">${unreached.map(p => card(p, `${tried(p)} · ${since(p)}`)).join('')}</div></div>` : '';
+    if (!d.prospects.length) {
+      el.innerHTML = unreachedHtml + `<div class="empty">Nothing ${unreached.length ? 'else ' : ''}due${mine ? ' for you' : ''}. ${mine ? `<a href="#" onclick="TODAY_OWNER='';renderToday();return false">See everyone's</a>` : ''}</div>`;
+      return;
+    }
+    el.innerHTML = unreachedHtml + (unreached.length ? `<div class="box"><h3>Due today or overdue (${d.prospects.length})</h3>` : '') + `<div class="list">${d.prospects.map(p =>
+      card(p, `${esc(p.next_action || '')} · <span class="${p.next_action_at < d.today ? 'overdue' : ''}">due ${fmtDate(p.next_action_at)}</span>`)).join('')}</div>` + (unreached.length ? '</div>' : '');
   } catch (e) { document.getElementById('today-list').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 
