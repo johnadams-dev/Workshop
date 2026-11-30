@@ -123,6 +123,12 @@ a.kpi-card:hover, a.kpi-card:focus-visible { border-color: var(--blue); outline:
 .delta-good { color: var(--green); }
 .delta-bad { color: var(--amber); }
 .kpi-chart { margin-top: 0.35rem; }
+.kpi-card.wide { grid-column: span 2; }
+@media (max-width: 640px) { .kpi-card.wide { grid-column: auto; } }
+.lre-row { margin-top: 0.55rem; }
+.lre-row-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; font-size: 0.78rem; flex-wrap: wrap; }
+.lre-row-head b { font-size: 0.95rem; }
+.lre-note { font-size: 0.72rem; color: var(--text-muted); margin-top: 0.45rem; }
 .kpi-card.untracked { border-style: dashed; background: transparent; }
 .kpi-card.untracked .kpi-value { font-size: 1rem; font-weight: 500; color: var(--text-muted); margin: 0.4rem 0 0.2rem; }
 .kpi-card.untracked p { font-size: 0.74rem; color: var(--text-muted); line-height: 1.45; }
@@ -319,6 +325,9 @@ const SCORECARD = [
     { key: "derived_inbound_close_rate", label: "Inbound Close Rate",                                                         support: ["Leads-Inbound-Closings", "Leads-Inbound-Distributed"] },
     { key: "LRE-Outbound-Closings",     label: "Outbound LRE Closings",       goal: { value: 2.5, direction: "above" },     support: ["LRE-Outbound-Sent", "derived_lre_close_rate", "LRE-Outbound-Revenue"] },
     { key: "LRE-Outbound-Revenue",      label: "Outbound LRE Closings $$",    goal: { value: 1000000, direction: "above" }, support: ["LRE-Outbound-Closings", "LRE-Outbound-Sent"] },
+    // LeadingRE judges the calendar year on closed outbound referrals OR their dollars; we
+    // must meet one of the two. The year's goal is 12x each card's monthly goal (John Adams, 2026-11-29).
+    { lreGoal: true, label: "LeadingRE goal — this year" },
   ]},
   { section: "Capture", items: [
     { key: "title_capture_rate",    label: "Title",    goal: { value: 50, direction: "above" }, support: ["title_capture_matched", "title_capture_recorded"] },
@@ -739,6 +748,85 @@ function renderForecastCard(cfg) {
   </a>`;
 }
 
+// ── LeadingRE: the year so far against the year's goal ──────────────────────
+// Two stacked bars, closed outbound referrals and their dollars, each built from
+// January's segment onward (one segment a month, a gap between them). The dashed
+// tick is where we'd be on a straight pace; the bar's end is the year's goal
+// (12x the monthly goal in force for each card). Meeting either goal is enough.
+function lreYear() {
+  const end = document.getElementById("filter-month").value || "";
+  const year = Number(end.slice(0, 4)), lastMonth = Number(end.slice(5, 7));
+  const rows = [
+    { key: "LRE-Outbound-Closings", name: "Closed outbound referrals", unit: "count" },
+    { key: "LRE-Outbound-Revenue",  name: "Closed outbound dollars",   unit: "currency" },
+  ].map(r => {
+    const m = _metrics[r.key];
+    const cfg = SCORECARD_BY_KEY[r.key];
+    const goal = m ? effectiveGoal(m, cfg) : (cfg && cfg.goal ? { ...cfg.goal } : null);
+    const months = [];
+    for (let mo = 1; mo <= lastMonth; mo++) {
+      const p = m && m.series.find(x => x.period_date && x.period_date.slice(0, 7) === `${year}-${String(mo).padStart(2, "0")}`);
+      months.push({ mo, value: p && p.value != null ? Number(p.value) : null });
+    }
+    const ytd = months.reduce((a, x) => a + (x.value || 0), 0);
+    const yearGoal = goal ? goal.value * 12 : null;
+    const pace = yearGoal != null ? yearGoal * lastMonth / 12 : null;
+    return { ...r, months, ytd, yearGoal, pace, missing: months.filter(x => x.value == null).length };
+  });
+  return { year, lastMonth, rows };
+}
+
+function lreBar(r, { width = 560, height = 34 } = {}) {
+  const left = 2, right = 2, top = 6, barH = height - top - 8;
+  const max = Math.max(r.yearGoal || 0, r.ytd, 1);
+  const X = v => left + (v / max) * (width - left - right);
+  let svg = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(r.name)}: ${esc(fmtValue(r.ytd, r.unit))} of ${esc(fmtValue(r.yearGoal, r.unit))}" font-size="10.5" font-family="IBM Plex Sans, sans-serif" style="width:100%;height:auto;display:block">`;
+  // the track: the whole year's goal
+  svg += `<rect x="${left}" y="${top}" width="${X(r.yearGoal || max) - left}" height="${barH}" rx="4" fill="var(--ink-light)"/>`;
+  let base = 0;
+  r.months.forEach((m, i) => {
+    if (!m.value) return;
+    const x0 = X(base), x1 = X(base + m.value);
+    const latest = i === r.months.length - 1;
+    svg += `<rect x="${x0}" y="${top}" width="${Math.max(1, x1 - x0 - 2)}" height="${barH}" rx="2" fill="var(--series-1)" fill-opacity="${latest ? 1 : (i % 2 ? 0.62 : 0.8)}"><title>${MON[m.mo - 1]}: ${esc(fmtValue(m.value, r.unit))} (year so far ${esc(fmtValue(base + m.value, r.unit))})</title></rect>`;
+    base += m.value;
+  });
+  if (r.pace != null && r.pace < max) {
+    const xp = X(r.pace);
+    svg += `<line x1="${xp}" x2="${xp}" y1="${top - 4}" y2="${top + barH + 4}" stroke="var(--amber)" stroke-width="2" stroke-dasharray="3 2"><title>Pace for ${MON[r.months.length - 1]}: ${esc(fmtValue(r.pace, r.unit))}</title></line>`;
+  }
+  return svg + `</svg>`;
+}
+
+function renderLreGoalCard(cfg) {
+  const { year, lastMonth, rows } = lreYear();
+  if (!year || rows.every(r => r.yearGoal == null)) {
+    return `<div class="kpi-card untracked wide"><div class="kpi-head"><span class="kpi-label">${esc(cfg.label)}</span></div><div class="kpi-value">No goal set</div><p>Set goals on the Outbound LRE cards.</p></div>`;
+  }
+  const met = rows.filter(r => r.yearGoal != null && r.ytd >= r.yearGoal);
+  const onPace = rows.filter(r => r.pace != null && r.ytd >= r.pace);
+  const status = met.length
+    ? `<span class="status ok">✓ Goal met (${esc(met.map(r => r.unit === "count" ? "referrals" : "dollars").join(" and "))})</span>`
+    : onPace.length
+      ? `<span class="status ok">✓ On pace (${esc(onPace.map(r => r.unit === "count" ? "referrals" : "dollars").join(" and "))})</span>`
+      : `<span class="status low">✗ Behind pace on both</span>`;
+  const rowHtml = r => {
+    const pct = r.yearGoal ? Math.round(r.ytd / r.yearGoal * 100) : null;
+    return `<div class="lre-row">
+      <div class="lre-row-head"><span>${esc(r.name)}</span><span><b>${esc(fmtValue(r.ytd, r.unit, { compact: r.unit === "currency" }))}</b> of ${esc(fmtValue(r.yearGoal, r.unit, { compact: r.unit === "currency" }))}${pct != null ? ` · ${pct}%` : ""}${r.pace != null ? ` · pace ${esc(fmtValue(r.pace, r.unit, { compact: r.unit === "currency" }))}` : ""}</span></div>
+      ${lreBar(r)}
+    </div>`;
+  };
+  const gaps = rows.filter(r => r.missing).map(r => `${r.missing} month${r.missing === 1 ? "" : "s"} of ${r.unit === "count" ? "referrals" : "dollars"} not entered`);
+  return `<div class="kpi-card wide">
+    <div class="kpi-head"><span class="kpi-label">${esc(cfg.label)}</span><span class="kpi-month">Jan–${MON[lastMonth - 1]} ${year}</span></div>
+    <div class="kpi-value-row">${status}</div>
+    <div class="kpi-goal">LeadingRE needs one of the two. The year's goal is 12 × each card's monthly goal; the dashed line is where a steady pace would be by ${MON[lastMonth - 1]}.</div>
+    ${rows.map(rowHtml).join("")}
+    <div class="lre-note">Each segment is a month (the brightest is ${MON[lastMonth - 1]}); hover for its number.${gaps.length ? ` ${esc(gaps.join("; "))} yet.` : ""}</div>
+  </div>`;
+}
+
 function renderForecastDetail() {
   const back = `<a class="detail-back" href="#">← Scorecard</a>`;
   const f = _forecast;
@@ -815,6 +903,7 @@ function renderMain() {
 
 function renderCard(cfg) {
   if (cfg.forecast) return renderForecastCard(cfg);
+  if (cfg.lreGoal) return renderLreGoalCard(cfg);
   if (cfg.untracked) {
     return `<div class="kpi-card untracked">
       <div class="kpi-head"><span class="kpi-label">${esc(cfg.label)}</span>${cfg.goalText ? `<span class="kpi-month">Goal ${esc(cfg.goalText)}</span>` : ""}</div>
