@@ -66,7 +66,7 @@ h1{font-size:20px;color:var(--navy);margin-bottom:4px}
 .card .meta{font-size:12.5px;color:var(--muted)}
 .card .act{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .tag{display:inline-block;font-size:10.5px;font-weight:700;border-radius:6px;padding:1px 7px;background:#EEF2F7;color:var(--navy);margin-left:4px;vertical-align:1px}
-.tag.hot{background:#FEF2F2;color:var(--red)} .tag.hh{background:#F5F3FF;color:#6D28D9} .tag.warn{background:#FFF7E8;color:var(--amber)}
+.tag.hot{background:#FEF2F2;color:var(--red)} .tag.hh{background:#F5F3FF;color:#6D28D9;cursor:pointer} .tag.hh:hover{text-decoration:underline} .tag.warn{background:#FFF7E8;color:var(--amber)}
 .tag.stage-engaged,.tag.stage-meeting_set,.tag.stage-met{background:#ECFDF3;color:var(--green)}
 .tag.stage-joined{background:var(--green);color:#fff}
 /* Experienced agents (2026-11-23): licensed, usually at another brokerage — among the most valuable recruits */
@@ -191,7 +191,7 @@ const isExp = p => p.kind === 'experienced';
 // Recruiting Prep, with their name already in its MLS search
 const prepUrl = p => `recruit-prep.html?name=${encodeURIComponent(p.full_name || '')}`;
 const tagsFor = p => [isExp(p) ? '<span class="tag exp">★ Experienced</span>' : '', p.hot ? '<span class="tag hot">Hot</span>' : '',
-  p.household_others ? `<span class="tag hh" title="Shares an address or phone with ${p.household_others} other prospect(s)">Household +${p.household_others}</span>` : '',
+  p.household_others ? `<span class="tag hh" role="button" tabindex="0" title="Shares an address or phone with ${p.household_others} other prospect(s); click to see who" onclick="event.stopPropagation();openProspect(${p.id}, 'household')">Household +${p.household_others}</span>` : '',
   ...(p.flags || []).map(f => `<span class="tag warn">${esc(FLAG_LABELS[f] || f)}</span>`)].join('');
 
 Auth.ready({ tool: 'New Recruit Pipeline', button: document.getElementById('g-signin-btn') }).then(async () => {
@@ -379,7 +379,8 @@ async function openProspect(id, focusLog) {
       TEXTCFG ? null : Auth.api('/recruit-pipeline/texts/config').then(c => { TEXTCFG = c; }).catch(() => {})]);
     CURRENT = d.prospect;
     drawDrawer(d);
-    if (focusLog === 'text') { const b = document.getElementById('text-box'); b?.scrollIntoView({ block: 'start' }); document.getElementById('tx-body')?.focus(); }
+    if (focusLog === 'household') { const b = document.getElementById('hh-box'); b?.scrollIntoView({ block: 'start' }); if (b) { b.style.outline = '2px solid #6D28D9'; setTimeout(() => { b.style.outline = ''; }, 1600); } }
+    else if (focusLog === 'text') { const b = document.getElementById('text-box'); b?.scrollIntoView({ block: 'start' }); document.getElementById('tx-body')?.focus(); }
     else if (focusLog) document.getElementById('log-box')?.scrollIntoView({ block: 'start' });
   } catch (e) { dr.innerHTML = `<div class="d-body"><div class="err">${esc(e.message)}</div><button class="btn" onclick="closeDrawer()">Close</button></div>`; }
 }
@@ -403,7 +404,7 @@ function drawDrawer({ prospect: p, touches, household }) {
           <label class="small" style="margin-left:auto"><input type="checkbox" ${isExp(p) ? 'checked' : ''} onchange="setKind(this.checked)"> ★ Experienced agent</label></div>
         <div id="contact-edit"></div>
       </div>
-      ${household.length ? `<div class="box"><h3>Same household</h3><div class="small muted" style="margin-bottom:6px">Shares a street address or phone number — often a spouse, or a parent and child.</div>
+      ${household.length ? `<div class="box" id="hh-box"><h3>Same household</h3><div class="small muted" style="margin-bottom:6px">Shares a street address or phone number — often a spouse, or a parent and child.</div>
         ${household.map(h => `<div><a href="#" onclick="openProspect(${h.id});return false">${esc(h.full_name)}</a> <span class="small muted">${esc(SUMMARY.labels[h.stage] || h.stage)} · ${esc(h.address1 || '')}${h.phone_e164 === p.phone_e164 && p.phone_e164 ? ' · same phone' : ''}</span></div>`).join('')}</div>` : ''}
       <div class="box">
         <h3>Stage, owner and next step</h3>
@@ -759,7 +760,7 @@ async function renderMailings() {
     el.innerHTML = `<p class="small muted" style="margin-bottom:8px">${intro} Untick anyone you don't want to mail — for a household, you may only want one letter.${d.noAddress ? ` ${d.noAddress} more have no street address and aren't listed.` : ''}</p>
       <div class="tbl-wrap"><table><thead><tr><th><input type="checkbox" id="m-all" checked></th><th>Name</th><th>Address</th><th>Owner</th><th>Office sentence</th>${MAIL.letter === 2 ? '<th>Letter 1</th>' : ''}</tr></thead><tbody>
       ${d.people.map(p => `<tr><td><input type="checkbox" class="m-pick" data-id="${p.id}" checked></td>
-        <td><a href="#" onclick="openProspect(${p.id});return false">${esc(p.full_name)}</a>${p.household_id ? `<span class="tag hh">Household ${p.household_id}</span>` : ''}</td>
+        <td><a href="#" onclick="openProspect(${p.id});return false">${esc(p.full_name)}</a>${p.household_id ? `<span class="tag hh" role="button" tabindex="0" title="Click to see who shares the address or phone" onclick="openProspect(${p.id}, 'household')">Household ${p.household_id}</span>` : ''}</td>
         <td>${esc(p.address1)}<div class="small muted">${esc([p.city, p.state || 'FL'].filter(Boolean).join(', '))} ${esc(p.zip)}</div></td>
         <td>${esc(p.owner_name || '')}</td><td class="small">${p.office_phrase ? esc(p.office_phrase) : '<span class="tag warn">none — "nearby"</span>'}</td>
         ${MAIL.letter === 2 ? `<td>${fmtDate(p.letter1_at)}</td>` : ''}</tr>`).join('')}
