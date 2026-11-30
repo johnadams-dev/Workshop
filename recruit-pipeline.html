@@ -521,7 +521,7 @@ async function renderTexts() {
   try {
     const d = await Auth.api(`/recruit-pipeline/texts${TEXTS_OWNER ? `?owner=${TEXTS_OWNER}` : ''}`);
     TEXTCFG = { ...(TEXTCFG || {}), ...d.config, footer: TEXTCFG?.footer || "If you don't want to hear from me any further, feel free to respond STOP and I'll leave you alone.", maxPerDay: TEXTCFG?.maxPerDay || 3 };
-    const unanswered = d.conversations.filter(c => c.last_direction === 'in');
+    const unanswered = d.conversations.filter(c => c.waiting ?? c.last_direction === 'in');
     v.innerHTML = `<div class="controls">
         <div class="control"><label for="tx-owner">Whose</label><select id="tx-owner" onchange="TEXTS_OWNER=this.value;renderTexts()">
           <option value="mine" ${TEXTS_OWNER === 'mine' ? 'selected' : ''}>Mine</option><option value="" ${TEXTS_OWNER === '' ? 'selected' : ''}>Everyone's</option>
@@ -593,7 +593,11 @@ async function logTouch() {
   // the thank-you text, today, unless one is typed.
   if (channel === 'meeting' && !nextTxt && nextSel !== 'none' && !['joined', 'not_interested', 'do_not_contact'].includes(CURRENT.stage)) { body.next_action = 'Send a thank-you text'; body.next_action_at = todayIso(); }
   else if (nextSel === 'none') { body.next_action = null; body.next_action_at = null; }
-  else { body.next_action = nextTxt || CURRENT.next_action || 'Follow up'; body.next_action_at = plusDays(+nextSel || 1); }
+  else {
+    // Calling, emailing or meeting someone who texted answers them: "Reply to their text" becomes "Follow up" (2026-11-30)
+    const answered = channel !== 'note' && body.direction === 'out' && /^Reply to their text/i.test(CURRENT.next_action || '');
+    body.next_action = nextTxt || (answered ? 'Follow up' : CURRENT.next_action) || 'Follow up'; body.next_action_at = plusDays(+nextSel || 1);
+  }
   try {
     const r = await Auth.api(`/recruit-pipeline/prospects/${CURRENT.id}/touches`, { method: 'POST', body: JSON.stringify(body) });
     toast(r.stage !== CURRENT.stage ? `Saved — now ${SUMMARY.labels[r.stage]}` : 'Saved'); afterChange();
