@@ -776,25 +776,33 @@ function lreYear() {
   return { year, lastMonth, rows };
 }
 
-function lreBar(r, { width = 560, height = 34 } = {}) {
-  const left = 2, right = 2, top = 6, barH = height - top - 8;
-  const max = Math.max(r.yearGoal || 0, r.ytd, 1);
-  const X = v => left + (v / max) * (width - left - right);
+// Both bars share one scale, the share of each one's goal, so the goal line (100%) sits at the
+// same place in both and anything past it shows as past it (John Adams, 2026-11-29: the bars
+// were each scaled to their own maximum, so the goal didn't line up and wasn't marked).
+function lreBar(r, maxPct, { width = 560, height = 40 } = {}) {
+  const left = 2, right = 34, top = 12, barH = height - top - 8;
+  const goal = r.yearGoal || 0;
+  const X = pct => left + (pct / maxPct) * (width - left - right);
+  const P = v => (goal ? v / goal : 0);
   let svg = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(r.name)}: ${esc(fmtValue(r.ytd, r.unit))} of ${esc(fmtValue(r.yearGoal, r.unit))}" font-size="10.5" font-family="IBM Plex Sans, sans-serif" style="width:100%;height:auto;display:block">`;
-  // the track: the whole year's goal
-  svg += `<rect x="${left}" y="${top}" width="${X(r.yearGoal || max) - left}" height="${barH}" rx="4" fill="var(--ink-light)"/>`;
+  // the track up to the goal
+  svg += `<rect x="${left}" y="${top}" width="${X(1) - left}" height="${barH}" rx="4" fill="var(--ink-light)" stroke="var(--ink-border)"/>`;
   let base = 0;
   r.months.forEach((m, i) => {
     if (!m.value) return;
-    const x0 = X(base), x1 = X(base + m.value);
+    const x0 = X(P(base)), x1 = X(P(base + m.value));
     const latest = i === r.months.length - 1;
     svg += `<rect x="${x0}" y="${top}" width="${Math.max(1, x1 - x0 - 2)}" height="${barH}" rx="2" fill="var(--series-1)" fill-opacity="${latest ? 1 : (i % 2 ? 0.62 : 0.8)}"><title>${MON[m.mo - 1]}: ${esc(fmtValue(m.value, r.unit))} (year so far ${esc(fmtValue(base + m.value, r.unit))})</title></rect>`;
     base += m.value;
   });
-  if (r.pace != null && r.pace < max) {
-    const xp = X(r.pace);
-    svg += `<line x1="${xp}" x2="${xp}" y1="${top - 4}" y2="${top + barH + 4}" stroke="var(--amber)" stroke-width="2" stroke-dasharray="3 2"><title>Pace for ${MON[r.months.length - 1]}: ${esc(fmtValue(r.pace, r.unit))}</title></line>`;
+  if (r.pace != null && goal) {
+    const xp = X(P(r.pace));
+    svg += `<line x1="${xp}" x2="${xp}" y1="${top - 3}" y2="${top + barH + 3}" stroke="var(--amber)" stroke-width="2" stroke-dasharray="3 2"><title>Pace for ${MON[r.months.length - 1]}: ${esc(fmtValue(r.pace, r.unit))}</title></line>`;
   }
+  // the goal itself
+  const xg = X(1);
+  svg += `<line x1="${xg}" x2="${xg}" y1="${top - 6}" y2="${top + barH + 4}" stroke="var(--text)" stroke-width="2"><title>Goal for the year: ${esc(fmtValue(goal, r.unit))}</title></line>`;
+  svg += `<text x="${xg}" y="${top - 8 + 6}" dx="4" fill="var(--text-muted)">Goal</text>`;
   return svg + `</svg>`;
 }
 
@@ -803,6 +811,8 @@ function renderLreGoalCard(cfg) {
   if (!year || rows.every(r => r.yearGoal == null)) {
     return `<div class="kpi-card untracked wide"><div class="kpi-head"><span class="kpi-label">${esc(cfg.label)}</span></div><div class="kpi-value">No goal set</div><p>Set goals on the Outbound LRE cards.</p></div>`;
   }
+  // one scale for both bars: past the goal shows as past it (a little room past the longest bar)
+  const maxPct = Math.max(1, ...rows.filter(r => r.yearGoal).map(r => r.ytd / r.yearGoal)) * 1.04;
   const met = rows.filter(r => r.yearGoal != null && r.ytd >= r.yearGoal);
   const onPace = rows.filter(r => r.pace != null && r.ytd >= r.pace);
   const status = met.length
@@ -814,7 +824,7 @@ function renderLreGoalCard(cfg) {
     const pct = r.yearGoal ? Math.round(r.ytd / r.yearGoal * 100) : null;
     return `<div class="lre-row">
       <div class="lre-row-head"><span>${esc(r.name)}</span><span><b>${esc(fmtValue(r.ytd, r.unit, { compact: r.unit === "currency" }))}</b> of ${esc(fmtValue(r.yearGoal, r.unit, { compact: r.unit === "currency" }))}${pct != null ? ` · ${pct}%` : ""}${r.pace != null ? ` · pace ${esc(fmtValue(r.pace, r.unit, { compact: r.unit === "currency" }))}` : ""}</span></div>
-      ${lreBar(r)}
+      ${lreBar(r, maxPct)}
     </div>`;
   };
   const gaps = rows.filter(r => r.missing).map(r => `${r.missing} month${r.missing === 1 ? "" : "s"} of ${r.unit === "count" ? "referrals" : "dollars"} not entered`);
