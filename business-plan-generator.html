@@ -46,6 +46,9 @@
     .prog-label { font-size: 0.73rem; color: var(--text3); white-space: nowrap; transition: color var(--ease); }
     .prog-label.active { color: var(--text); }
     .prog-line { flex: 1; height: 1px; background: var(--border); margin: 0 0.7rem; }
+    .prog-step.go { cursor: pointer; }
+    .prog-step.go:hover .prog-label { color: var(--gold); }
+    .prog-step.go:hover .prog-num { border-color: var(--gold); }
     .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
     .card-head { padding: 1.7rem 2rem 1.35rem; border-bottom: 1px solid var(--border); }
     .section-tag { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.12em; color: var(--gold); margin-bottom: 0.35rem; }
@@ -234,6 +237,8 @@
     <div class="prog-step"><div class="prog-num" id="pn2">2</div><div class="prog-label" id="pl2">Overview</div></div>
     <div class="prog-line"></div>
     <div class="prog-step"><div class="prog-num" id="pn3">3</div><div class="prog-label" id="pl3">Strategy</div></div>
+    <div class="prog-line" id="plLine4" style="display:none"></div>
+    <div class="prog-step" id="ps4" style="display:none"><div class="prog-num" id="pn4">✦</div><div class="prog-label" id="pl4">Your Plan</div></div>
   </div>
 
   <!-- STEP 1 -->
@@ -338,7 +343,7 @@
           <button class="btn btn-ghost"  id="btnCopy"  onclick="doCopy()">📋 Copy</button>
           <button class="btn btn-subtle" id="btnEmail" onclick="openEmailModal()">✉️ Email</button>
           <button class="btn btn-subtle" id="btnDocs"  onclick="doDocs()">📄 Save to Google Doc</button>
-          <button class="btn btn-primary" onclick="doReset()">↩ Start Over</button>
+          <button class="btn btn-primary" onclick="editAnswers()">✎ Edit My Answers</button>
         </div>
       </div>
       <!-- Coaching, up front while they're not enrolled (2026-11-22) -->
@@ -412,7 +417,7 @@
 
       </div>
       <div class="card-foot" style="justify-content:space-between">
-        <button class="btn btn-ghost" onclick="doReset()" style="font-size:0.8rem">↩ Start Over</button>
+        <button class="btn btn-ghost" onclick="editAnswers()" style="font-size:0.8rem">✎ Edit My Answers</button>
         <button class="btn btn-primary" id="goalConfirmBtn" onclick="confirmGoalsAndContinue()" style="padding:0.7rem 1.75rem">
           These are my goals — Continue to Coaching →
         </button>
@@ -541,13 +546,21 @@ function initOAuth() {
 
 /* ── NAVIGATION ──────────────────────────────────────────────────── */
 function show(id) { document.querySelectorAll('.step').forEach(e => e.classList.remove('active')); document.getElementById(id).classList.add('active'); }
+// Steps 1–3 are the form; 4 is the finished plan (shown once there is one).
+// Every step in the bar can be clicked to move back and forth while refining
+// the plan; nothing is cleared (John Adams, 2026-11-30).
 function setProgress(step) {
-  document.getElementById('progressBar').style.display = (step >= 1 && step <= 3) ? 'flex' : 'none';
-  for (let i = 1; i <= 3; i++) {
-    const n = document.getElementById('pn' + i), l = document.getElementById('pl' + i);
-    if (i < step)        { n.className = 'prog-num done';   n.textContent = '✓'; l.className = 'prog-label'; }
-    else if (i === step) { n.className = 'prog-num active';  n.textContent = i;   l.className = 'prog-label active'; }
-    else                 { n.className = 'prog-num';         n.textContent = i;   l.className = 'prog-label'; }
+  const hasPlan = !!S.plan;
+  document.getElementById('progressBar').style.display = (step >= 1 && step <= 4) ? 'flex' : 'none';
+  document.getElementById('ps4').style.display = document.getElementById('plLine4').style.display = hasPlan ? '' : 'none';
+  for (let i = 1; i <= 4; i++) {
+    const n = document.getElementById('pn' + i), l = document.getElementById('pl' + i), s = n.parentElement;
+    const label = i === 4 ? '✦' : i;
+    if (i === step)                      { n.className = 'prog-num active'; n.textContent = label; l.className = 'prog-label active'; }
+    else if (i < step || (hasPlan && i < 4)) { n.className = 'prog-num done'; n.textContent = i === 4 ? '✦' : '✓'; l.className = 'prog-label'; }
+    else                                 { n.className = 'prog-num';        n.textContent = label; l.className = 'prog-label'; }
+    s.classList.toggle('go', i !== step);
+    s.onclick = i === step ? null : () => navTo(i);
   }
 }
 function goTo(step) {
@@ -555,6 +568,30 @@ function goTo(step) {
   if (step === 3 && !v2()) return;
   S.step = step; show('step' + step); setProgress(step);
   scrollTo({ top: 0, behavior: 'smooth' });
+}
+// Jump to any step from the bar. Going forward checks the sections in between
+// (and stops on the first one that's missing something); the plan needs one.
+function navTo(n) {
+  if (n === 4) { if (S.plan) showPlan(); return; }
+  const from = S.step >= 1 && S.step <= 3 ? S.step : 1;
+  for (let k = from; k < n; k++) {
+    if (!(k === 1 ? v1() : v2())) {
+      if (S.step !== k) { S.step = k; show('step' + k); setProgress(k); (k === 1 ? v1 : v2)(); }
+      return;
+    }
+  }
+  S.step = n; show('step' + n); setProgress(n);
+  scrollTo({ top: 0, behavior: 'smooth' });
+}
+function showPlan() {
+  S.step = 4; show('stepResult'); setProgress(4);
+  scrollTo({ top: 0, behavior: 'smooth' });
+}
+// "Edit My Answers": back to the form with everything still filled in.
+// Generating again updates the same saved plan (S.planId).
+function editAnswers() {
+  goTo(1);
+  toast('Your answers are all still here. Change anything, then generate your plan again.', 'ok');
 }
 function v1() {
   const e = v('f_email');
@@ -569,6 +606,19 @@ function v2() {
   return true;
 }
 function v(id) { return document.getElementById(id).value.trim(); }
+// DeltaNet's bio comes as web-page code (<p>, <br>, &amp; …). Plain paragraphs
+// read better in the box and in the plan (John Adams, 2026-11-30).
+function plainText(s) {
+  s = String(s || '');
+  if (!/[<&]/.test(s)) return s.trim();
+  const marked = s
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|h[1-6]|ul|ol|blockquote)>/gi, '\n\n')
+    .replace(/<li[^>]*>/gi, '\n• ').replace(/<\/li>/gi, '');
+  const text = new DOMParser().parseFromString(marked, 'text/html').body.textContent || '';
+  return text.replace(/ /g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n')
+    .replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+}
 function foc(id) { document.getElementById(id).focus(); }
 
 /* ── FORM DATA ────────────────────────────────────────────────────── */
@@ -581,7 +631,7 @@ function collect() {
   }
   return {
     email: v('f_email'), name: v('f_name') || 'Agent', office: v('f_office') || 'Adams, Cameron & Co.',
-    market: v('f_market'), bio: v('f_bio'), desc: v('f_desc'), why: v('f_why'), goals: v('f_goals'),
+    market: v('f_market'), bio: plainText(v('f_bio')), desc: v('f_desc'), why: v('f_why'), goals: v('f_goals'),
     time:   withNote(document.getElementById('f_time').value, 'hours/week', 'f_time_note'),
     budget: (() => { const val = parseInt(document.getElementById('f_budget').value); const note = document.getElementById('f_budget_note').value.trim(); const label = val === 0 ? 'None' : val <= 25 ? `Low (${val}/100)` : val <= 50 ? `Moderate (${val}/100)` : val <= 75 ? `High (${val}/100)` : `Very high (${val}/100)`; return note ? `${label} — ${note}` : label; })(),
     soi:   withNote(document.getElementById('f_soi').value, 'contacts', 'f_soi_note'),
@@ -648,15 +698,18 @@ async function generatePlan() {
   try {
     S.plan = await geminiCall(buildPrompt(S.data));
     S.planHtml = md2html(S.plan);
+    // A plan made again after editing answers: the coaching steps below it start over from the new plan
+    ['goalConfirmCard', 'strategyCard', 'commitmentsCard', 'enrollmentCard'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
     document.getElementById('planContent').innerHTML = S.planHtml;
     document.getElementById('resultsMeta').textContent = `${S.data.name} · ${new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}`;
-    show('stepResult'); setProgress(99);
+    showPlan();
+    const genBtn = document.getElementById('genBtn'); if (genBtn) genBtn.textContent = '✨ Update My Plan';
     const note = document.getElementById('planSavedNote'); if (note) { note.textContent = 'Saving to your Pathfinder account…'; note.style.color = ''; }
     savePlan();
     showCoachBanner();
     if (!S.enrollmentId) setTimeout(() => showGoalConfirmCard(), 1500);
   } catch (e) {
-    show('step3'); setProgress(3);
+    S.step = 3; show('step3'); setProgress(3);
     toast('Generation failed: ' + e.message, 'err');
   }
 }
@@ -772,18 +825,6 @@ function buildEmailHtml(note) {
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>body{font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;color:#1a1a1a;line-height:1.75}h1{font-size:1.6em;color:#8B5A1A;margin-top:1.5em}h2{font-size:1.25em;color:#5a3a1a;border-bottom:1px solid #e0c070;padding-bottom:6px;margin-top:1.8em}h3{font-size:1.05em;color:#7a5c2e;margin-top:1.2em}table{width:100%;border-collapse:collapse;margin:1em 0;font-size:0.9em}th{background:#f5e8c8;padding:8px 10px;text-align:left;border:1px solid #d4b875;font-weight:700}td{padding:7px 10px;border:1px solid #e0d0a8}tr:nth-child(even) td{background:#fdf8ee}ul,ol{padding-left:1.5em;margin-bottom:1em}li{margin-bottom:0.3em}hr{border:none;border-top:1px solid #e0d0a8;margin:1.5em 0}.footer{margin-top:3em;padding-top:1em;border-top:1px solid #e0d0a8;font-size:0.8em;color:#888}</style></head><body>${nb}${S.planHtml}<div class="footer">Generated by Adams, Cameron &amp; Co. Business Plan Generator — ${new Date().toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})}</div></body></html>`;
 }
 
-/* ── RESET ────────────────────────────────────────────────────────── */
-function doReset() {
-  S.plan = ''; S.planHtml = ''; S.data = {};
-  S.strategies = []; S.selectedStrategies = []; S.suggestedStrategies = [];
-  S.planId = null; S.agentId = null; S.enrollmentId = null;
-  showCoachBanner();
-  document.querySelectorAll('input[type=text],input[type=email],input[type=number],textarea').forEach(el => el.value = '');
-  [['f_listR',50,'f_listV','50% Sellers'],['f_timeR',0,'f_timeV','0 hrs/wk'],['f_budgetR',0,'f_budgetV','0'],['f_soiR',0,'f_soiV','0 contacts'],['f_expR',0,'f_expV','0 yrs']].forEach(([r,v,lbl,txt]) => { document.getElementById(r).value=v; document.getElementById(lbl).textContent=txt; if(document.getElementById(r.replace('R',''))){ document.getElementById(r.replace('R','')).value=v; } });
-  ['goalConfirmCard','strategyCard','commitmentsCard','enrollmentCard','enrolledCard'].forEach(id => document.getElementById(id).style.display = 'none');
-  goTo(1);
-}
-
 /* ── TOAST ────────────────────────────────────────────────────────── */
 function toast(msg, cls='') {
   const t = document.getElementById('toast'); t.textContent = msg; t.className = `toast ${cls} show`;
@@ -829,7 +870,7 @@ async function loadAgentProfile(email) {
         if (bioRes.ok) {
           const bioData = await bioRes.json();
           const bioField = document.getElementById('f_bio');
-          if (bioField && !bioField.value && bioData.bio) bioField.value = bioData.bio;
+          if (bioField && !bioField.value && bioData.bio) bioField.value = plainText(bioData.bio);
         }
       } catch(e) { console.warn('[Bio]', e.message); }
     }
