@@ -90,6 +90,12 @@
       background: var(--cream-dark); color: var(--ink-soft); font-size: .8rem; font-weight: 500;
     }
     .time-str { color: var(--muted); font-size: .8rem; }
+    .sms-section { margin-bottom: 1.5rem; }
+    .sms-section h2 { font-size: 1.05rem; font-weight: 500; margin: 0 0 .35rem; }
+    .sms-section .sub { color: var(--muted); font-size: .82rem; margin: 0 0 .9rem; }
+    .sms-feed-row { grid-template-columns: 11rem 12rem 1fr 6.5rem; }
+    .sms-detail { color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    @media (max-width: 680px) { .sms-feed-row { grid-template-columns: 1fr 1fr; } .sms-detail { grid-column: 1 / -1; white-space: normal; } }
     .clickable-name { cursor: pointer; text-decoration: underline; text-decoration-color: transparent; transition: text-decoration-color .15s, color .15s; }
     .clickable-name:hover { text-decoration-color: var(--gold); color: var(--gold); }
 
@@ -181,6 +187,33 @@
           <thead><tr><th>User</th><th>Visits</th><th>Last visit</th></tr></thead>
           <tbody id="user-tbody"></tbody>
         </table>
+      </div>
+    </div>
+
+    <!-- Requests by text, and to Shirley by email, which never open a page (2026-11-29) -->
+    <div class="sms-section">
+      <h2>Text &amp; email requests <span class="total" id="sms-total" style="font-size:.8rem;color:var(--muted);font-weight:400"></span></h2>
+      <p class="sub">Questions agents text Shirley, managers' texts to Mr. Johnson, contracts, listings and EBBAs started by text or by email to Shirley, Pathfinder check-ins answered by text, and replies to staff texts from Roster and Broadcast. Not counted in the visits above.</p>
+      <div class="grid">
+        <div class="card">
+          <div class="card-head">By kind</div>
+          <table>
+            <thead><tr><th>Request</th><th>Count</th><th>Last</th></tr></thead>
+            <tbody id="sms-kind-tbody"></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <div class="card-head">By person</div>
+          <table>
+            <thead><tr><th>Who</th><th>Count</th><th>Last</th></tr></thead>
+            <tbody id="sms-user-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="feed">
+        <div class="feed-head">Recent requests</div>
+        <div class="feed-head-row sms-feed-row"><span>Request</span><span>Who</span><span>What</span><span>When</span></div>
+        <div id="sms-feed-body"></div>
       </div>
     </div>
 
@@ -331,7 +364,33 @@ function renderStats(data) {
       <span class="time-str">${fmtTime(r.created_at)}</span>
     </div>`).join('') || '<div class="feed-row"><span colspan="3" class="muted-val">No activity yet</span></div>';
 
+  renderSms(data.sms);
   renderChart(data.series);
+}
+
+// Requests by text and by email to Shirley (GET /log/stats → sms)
+function renderSms(sms) {
+  const none = (n) => `<tr><td colspan="${n}" class="muted-val" style="padding:1rem 1.25rem">None in this period</td></tr>`;
+  if (!sms) { document.getElementById('sms-total').textContent = '— not available'; return; }
+  document.getElementById('sms-total').textContent = `${sms.total.toLocaleString()} in this period`;
+  const rows = (list, isUser) => {
+    const max = Math.max(...list.map(r => r.count), 1);
+    return list.map(r => `
+      <tr>
+        <td${isUser ? ` class="email-cell" title="${esc(r.key)}"` : ''}>${esc(isUser ? shortEmail(r.key) : r.key)}</td>
+        <td class="count-cell"><div class="bar-wrap"><div class="bar" style="width:${Math.round(r.count / max * 80)}px"></div>${r.count.toLocaleString()}</div></td>
+        <td class="muted-val">${fmtDate(r.last)}</td>
+      </tr>`).join('');
+  };
+  document.getElementById('sms-kind-tbody').innerHTML = rows(sms.by_kind, false) || none(3);
+  document.getElementById('sms-user-tbody').innerHTML = rows(sms.by_user, true) || none(3);
+  document.getElementById('sms-feed-body').innerHTML = sms.recent.map(r => `
+    <div class="feed-row sms-feed-row">
+      <span><span class="tool-pill">${esc(r.kind)}</span></span>
+      <span class="email-cell" title="${esc(r.who)}">${esc(shortEmail(r.who))}</span>
+      <span class="sms-detail" title="${esc(r.detail)}">${esc(r.detail)}</span>
+      <span class="time-str">${fmtTime(r.at)}</span>
+    </div>`).join('') || '<div class="feed-row"><span class="muted-val">None in this period</span></div>';
 }
 
 // ── Usage-over-time chart ─────────────────────────────────────────────────────
