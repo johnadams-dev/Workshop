@@ -98,6 +98,8 @@ details.plan { background: var(--bg); border-radius: 10px; padding: 10px 14px; }
 details.plan summary { cursor: pointer; font-weight: 600; }
 details.plan h4 { margin: 14px 0 4px; font-family: var(--display); font-size: 1.2rem; }
 details.plan p { margin: 0; color: var(--ink); }
+details.plan > summary ~ * { margin-top: 10px; }
+details.plan .fact { background: var(--card); }
 .gift { background: var(--gold-soft); border-radius: 10px; padding: 12px 14px; }
 
 /* Partners */
@@ -164,9 +166,13 @@ function storeToken(t) { try { t ? localStorage.setItem(TOKEN_KEY, t) : localSto
 // once without being remembered, so the agent doesn't stay "signed in" as
 // their customer.
 let previewToken = '';
+// The page that opened an agent's preview, for its Back button (only our own pages).
+const PREVIEW_FROM = { 'agent-hub': ['agent-hub.html', 'Agent Hub'], 'portal-share': ['portal-share.html', 'Customer Portal'] };
+let previewFrom = PREVIEW_FROM['agent-hub'];
 (function takeTokenFromUrl() {
   const p = new URLSearchParams(location.search);
   const t = p.get('t') || p.get('id');
+  if (PREVIEW_FROM[p.get('from')]) previewFrom = PREVIEW_FROM[p.get('from')];
   if (t && p.get('preview') === '1') previewToken = t;
   else if (t) { storeToken(t); history.replaceState(null, '', location.pathname); }
 })();
@@ -212,6 +218,18 @@ async function requestLink(ev) {
 
 function signOut() { storeToken(''); showSignIn(); }
 
+// Back from an agent's preview. It usually opens in its own tab or window: close that
+// to land back on the page the agent was using. If the browser won't close it (or the
+// preview opened in the same tab), the link goes to that page instead.
+function leavePreview() {
+  if (window.opener && !window.opener.closed) {
+    window.close();
+    if (window.closed) return false;
+  }
+  if (history.length > 1 && document.referrer.startsWith(location.origin)) { history.back(); return false; }
+  return true;
+}
+
 // ── Portal ───────────────────────────────────────────────────────────────────
 async function load() {
   const token = previewToken || storedToken();
@@ -226,7 +244,9 @@ async function load() {
     if (previewToken) {
       document.getElementById('signout').hidden = true;
       document.getElementById('app').insertAdjacentHTML('afterbegin',
-        '<div class="msg" role="status"><strong>Preview</strong> — this is exactly what your customer sees. It isn\'t saved in your browser.</div>');
+        `<div class="msg" role="status" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between">
+          <span><strong>Preview</strong> — this is exactly what your customer sees. It isn't saved in your browser.</span>
+          <a class="btn ghost" href="${previewFrom[0]}" onclick="return leavePreview()">← Back to ${previewFrom[1]}</a></div>`);
     }
   } catch (e) {
     app(`<div class="msg err" role="alert">${esc(e.message)}</div>`);
@@ -235,11 +255,15 @@ async function load() {
 
 // Contract dates with a link to the Contract Date Calculator's full timeline page (contract-status.html).
 function contractDatesHtml(title, deadlines, url, intro) {
-  return `<div class="section"><h3>${esc(title)}</h3>
-    ${intro ? `<p style="margin:0 0 8px;color:var(--slate);font-size:.9rem">${esc(intro)}</p>` : ''}
+  return fold(title, `${intro ? `<p style="color:var(--slate);font-size:.9rem">${esc(intro)}</p>` : ''}
     ${deadlines.length ? `<ul class="rows">${deadlines.map(x =>
       `<li><span>${esc(x.label)}</span><span>${esc(fmtDate(x.date))}</span></li>`).join('')}</ul>` : ''}
-    ${url ? `<div class="links" style="margin-top:10px"><a class="btn ghost" href="${esc(url)}" target="_blank" rel="noopener">More information — full contract timeline</a></div>` : ''}</div>`;
+    ${url ? `<div class="links"><a class="btn ghost" href="${esc(url)}" target="_blank" rel="noopener">More information — full contract timeline</a></div>` : ''}`);
+}
+
+// A data section the customer opens when they want it, like "How your home is being marketed".
+function fold(title, inner) {
+  return `<details class="plan"><summary>${esc(title)}</summary>${inner}</details>`;
 }
 
 // ── Virtual tour activity ────────────────────────────────────────────────────
@@ -270,16 +294,27 @@ function tourChart(el, config) {
   new Chart(el, { ...config, options: { responsive: true, maintainAspectRatio: false, ...config.options } });
 }
 async function loadTourActivity(token) {
-  const boxes = [...document.querySelectorAll('.tour-activity[data-deal]')];
-  if (!boxes.length) return;
+  // The tour section starts closed, and a chart drawn while hidden has no size,
+  // so each listing's activity is loaded the first time its section is opened.
+  for (const box of document.querySelectorAll('.tour-activity[data-deal]')) {
+    const section = box.closest('details');
+    if (!section || section.open) { loadOneTourActivity(box, token); continue; }
+    section.addEventListener('toggle', function once() {
+      if (!section.open) return;
+      section.removeEventListener('toggle', once);
+      loadOneTourActivity(box, token);
+    });
+  }
+}
+async function loadOneTourActivity(box, token) {
   // Chart.js loads deferred; wait for it briefly.
   for (let i = 0; i < 50 && !window.Chart; i++) await new Promise(r => setTimeout(r, 100));
-  for (const box of boxes) {
+  {
     try {
       const r = await fetch(`${PROXY}/portal/tour-activity?deal=${encodeURIComponent(box.dataset.deal)}`, { headers: { 'x-portal-token': token } });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.error || 'HTTP ' + r.status);
-      if (!data.total_views || !window.Chart) { box.remove(); continue; }
+      if (!data.total_views || !window.Chart) { box.remove(); return; }
       // Sources: plain names, added up (several web addresses can be one source, e.g. Facebook).
       const label = row => tourSourceLabel(row.referrer_host, row.branded);
       const totals = {};
@@ -379,22 +414,22 @@ function dealHtml(d, agentsById) {
 
   if (d.listing) {
     const L = d.listing;
-    parts.push(`<div class="section"><h3>Your listing</h3><div class="facts">
+    parts.push(fold('Your listing', `<div class="facts">
       <div class="fact"><div class="k">List price</div><div class="v">${money(L.price)}</div></div>
       ${L.listDate ? `<div class="fact"><div class="k">Listed</div><div class="v">${esc(fmtDate(L.listDate))}</div></div>` : ''}
       ${L.daysOnMarket != null ? `<div class="fact"><div class="k">Days on market</div><div class="v">${L.daysOnMarket}</div></div>` : ''}
-    </div></div>`);
+    </div>`));
     if (d.tour) {
       // Same view data as Cameron's Stage's own analytics.
       const T = d.tour;
-      parts.push(`<div class="section"><h3>Your virtual tour</h3><div class="facts">
+      parts.push(fold('Your virtual tour', `<div class="facts">
         <div class="fact"><div class="k">Total views</div><div class="v">${T.views}</div></div>
         <div class="fact"><div class="k">Last 7 days</div><div class="v">${T.views7d}</div></div>
         <div class="fact"><div class="k">Last 30 days</div><div class="v">${T.views30d}</div></div>
         <div class="fact"><div class="k">From the MLS</div><div class="v">${T.viewsMls}</div></div>
         <div class="fact"><div class="k">From shared links</div><div class="v">${T.viewsShared}</div></div>
-      </div><p style="margin:8px 0 0;color:var(--slate);font-size:.9rem">${T.lastViewed ? `Last viewed ${esc(fmtDate(T.lastViewed))}. ` : 'No views yet. '}"From the MLS" counts buyers opening it from your listing; "shared links" counts views from social media, Zillow, email and texts.</p>
-        ${T.views ? `<div class="tour-activity" data-deal="${esc(d.id)}"><p class="note">Loading tour activity…</p></div>` : ''}</div>`);
+      </div><p style="color:var(--slate);font-size:.9rem">${T.lastViewed ? `Last viewed ${esc(fmtDate(T.lastViewed))}. ` : 'No views yet. '}"From the MLS" counts buyers opening it from your listing; "shared links" counts views from social media, Zillow, email and texts.</p>
+        ${T.views ? `<div class="tour-activity" data-deal="${esc(d.id)}"><p class="note">Loading tour activity…</p></div>` : ''}`));
     }
     const links = [
       L.companyUrl ? `<a class="btn" href="${esc(L.companyUrl)}" target="_blank" rel="noopener">See it on adamscameron.com</a>` : '',
@@ -402,27 +437,27 @@ function dealHtml(d, agentsById) {
       d.tour ? `<a class="btn gold" href="${esc(d.tour.url)}" target="_blank" rel="noopener">Watch the virtual tour</a>` : '',
     ].filter(Boolean).join('');
     if (links) parts.push(`<div class="links">${links}</div>`);
-    if (L.openHouses.length) parts.push(`<div class="section"><h3>Upcoming open houses</h3><ul class="rows">${L.openHouses.map(o =>
-      `<li><span>${esc(fmtDate(o.date))}</span><span>${esc([o.start, o.end].filter(Boolean).join(' – '))}</span></li>`).join('')}</ul></div>`);
-    if (L.priceChanges.length) parts.push(`<div class="section"><h3>Price changes</h3><ul class="rows">${L.priceChanges.map(p =>
-      `<li><span>${esc(fmtDate(p.date))}</span><span>${p.prior ? money(p.prior) + ' → ' : ''}${money(p.price)}</span></li>`).join('')}</ul></div>`);
+    if (L.openHouses.length) parts.push(fold('Upcoming open houses', `<ul class="rows">${L.openHouses.map(o =>
+      `<li><span>${esc(fmtDate(o.date))}</span><span>${esc([o.start, o.end].filter(Boolean).join(' – '))}</span></li>`).join('')}</ul>`));
+    if (L.priceChanges.length) parts.push(fold('Price changes', `<ul class="rows">${L.priceChanges.map(p =>
+      `<li><span>${esc(fmtDate(p.date))}</span><span>${p.prior ? money(p.prior) + ' → ' : ''}${money(p.price)}</span></li>`).join('')}</ul>`));
   }
 
-  if (d.mls.length) parts.push(`<div class="section"><h3>MLS</h3><ul class="rows">${d.mls.map(m =>
-    `<li><span>${esc(m.board)}</span><span>#${esc(m.mlsId)}</span></li>`).join('')}</ul></div>`);
+  if (d.mls.length) parts.push(fold('MLS', `<ul class="rows">${d.mls.map(m =>
+    `<li><span>${esc(m.board)}</span><span>#${esc(m.mlsId)}</span></li>`).join('')}</ul>`));
 
   if (d.marketingPlan && d.marketingPlan.length) parts.push(`<details class="plan"><summary>How your home is being marketed</summary>${d.marketingPlan.map(s =>
     `<h4>${esc(s.heading)}</h4><p>${esc(s.body)}</p>`).join('')}</details>`);
 
   if (d.contract) {
     const C = d.contract;
-    parts.push(`<div class="section"><h3>Your contract</h3><div class="facts">
+    parts.push(fold('Your contract', `<div class="facts">
       ${C.contractDate ? `<div class="fact"><div class="k">Contract date</div><div class="v">${esc(fmtDate(C.contractDate))}</div></div>` : ''}
       ${C.price ? `<div class="fact"><div class="k">Contract price</div><div class="v">${money(C.price)}</div></div>` : ''}
       ${C.expectedClosing ? `<div class="fact"><div class="k">Expected closing</div><div class="v">${esc(fmtDate(C.expectedClosing))}</div></div>` : ''}
       ${C.titleCompany ? `<div class="fact"><div class="k">Title company</div><div class="v">${esc(C.titleCompany)}</div></div>` : ''}
       ${C.lender ? `<div class="fact"><div class="k">Lender</div><div class="v">${esc(C.lender)}</div></div>` : ''}
-    </div></div>`);
+    </div>`));
     // Buyer under contract: the home they're buying, on their agent's site
     // (or adamscameron.com when the agent's site isn't on file).
     if (C.homeLinks) {
@@ -444,11 +479,11 @@ function dealHtml(d, agentsById) {
 
   if (d.closing) {
     const X = d.closing;
-    parts.push(`<div class="section"><h3>Closing</h3><div class="facts">
+    parts.push(fold('Closing', `<div class="facts">
       ${X.date ? `<div class="fact"><div class="k">Closed</div><div class="v">${esc(fmtDate(X.date))}</div></div>` : ''}
       ${X.price ? `<div class="fact"><div class="k">${d.side === 'selling' ? 'Sold for' : 'Purchase price'}</div><div class="v">${money(X.price)}</div></div>` : ''}
       ${X.titleCompany ? `<div class="fact"><div class="k">Title company</div><div class="v">${esc(X.titleCompany)}</div></div>` : ''}
-    </div></div>`);
+    </div>`));
     if (d.foundationGift) parts.push(`<div class="gift">💛 ${d.foundationGift.donor ? esc(d.foundationGift.donor) + ' made' : 'Your agent made'} a gift to the <strong>Adams Cameron Foundation</strong> in honor of your closing.</div>`);
     const R = d.reviewLinks || {};
     const reviews = [['google', 'Google'], ['facebook', 'Facebook'], ['zillow', 'Zillow']].filter(([k]) => R[k])
