@@ -153,9 +153,82 @@
   const el = x => (typeof x === 'function' ? x() : x);
   function setStatus(status, text) { const e = el(status); if (e) e.textContent = text; }
 
+  // Inside the iPhone app (agent-app repo, Capacitor) Google blocks its web
+  // sign-in, so the app's native Google sign-in gives the ID token instead.
+  const IOS_CLIENT_ID = '205198562122-t5095la0lqq9rd2mj9ip8vf8680kvkcc.apps.googleusercontent.com';
+  function nativeApp() {
+    try { return !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()); } catch { return false; }
+  }
+  function socialLogin() {
+    try { return window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.SocialLogin; } catch { return null; }
+  }
+  let nativeInit = null;
+  function initNative() {
+    const sl = socialLogin();
+    if (!sl) return Promise.reject(new Error('This version of the app can’t sign in. Please update it.'));
+    if (!nativeInit) {
+      nativeInit = sl.initialize({
+        google: { iOSClientId: IOS_CLIENT_ID, iOSServerClientId: GOOGLE_CLIENT_ID, mode: 'online', hostedDomain: 'adamscameron.com' },
+      }).catch(e => { nativeInit = null; throw e; });
+    }
+    return nativeInit;
+  }
+
+  // Exchanges a Google ID token for a Workshop session.
+  async function startSession(idToken, platform, opts) {
+    const r = await fetch(API + '/auth/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken, platform, tool: opts.tool || null }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const err = new Error(data.error || 'Sign-in failed. Please try again.');
+      err.fromServer = true; // shown as it is
+      throw err;
+    }
+    const profile = { email: data.email, name: data.name, picture: data.picture };
+    store.set(K.token, data.sessionToken);
+    store.set(K.profile, JSON.stringify(profile));
+    writeLegacy(profile, data.proxyKey);
+    return profile;
+  }
+
+  function signInNative(opts) {
+    return new Promise((resolve) => {
+      const go = async () => {
+        setStatus(opts.status, 'Signing in…');
+        try {
+          await initNative();
+          const res = await socialLogin().login({ provider: 'google', options: { scopes: ['email', 'profile'] } });
+          const idToken = res && res.result && res.result.idToken;
+          if (!idToken) throw new Error('Google didn’t return a sign-in. Please try again.');
+          resolve(await startSession(idToken, 'ios', opts));
+        } catch (e) {
+          const msg = String((e && e.message) || e || '');
+          if (/cancel/i.test(msg)) setStatus(opts.status, 'Sign in with your @adamscameron.com account.');
+          else setStatus(opts.status, e && e.fromServer ? msg : 'Sign-in error: ' + msg);
+        }
+      };
+      const button = el(opts.button);
+      if (button) {
+        button.innerHTML = '';
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = 'Sign in with Google';
+        b.style.cssText = 'font:600 16px -apple-system,system-ui,sans-serif;padding:11px 22px;border-radius:8px;'
+          + 'border:1px solid #c8ccd2;background:#fff;color:#1f1f1f;cursor:pointer';
+        b.addEventListener('click', go);
+        button.appendChild(b);
+      }
+      setStatus(opts.status, 'Sign in with your @adamscameron.com account.');
+    });
+  }
+
   // Shows Google sign-in in opts.button and resolves once signed in.
   function signIn(opts) {
     if (opts.onSignInNeeded) opts.onSignInNeeded();
+    if (nativeApp()) return signInNative(opts);
     return new Promise((resolve) => {
       loadGoogle().then(() => {
         google.accounts.id.initialize({
@@ -164,20 +237,9 @@
           callback: async (cred) => {
             setStatus(opts.status, 'Signing in…');
             try {
-              const r = await fetch(API + '/auth/session', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ idToken: cred.credential, platform: 'web', tool: opts.tool || null }),
-              });
-              const data = await r.json().catch(() => ({}));
-              if (!r.ok) { setStatus(opts.status, data.error || 'Sign-in failed. Please try again.'); return; }
-              const profile = { email: data.email, name: data.name, picture: data.picture };
-              store.set(K.token, data.sessionToken);
-              store.set(K.profile, JSON.stringify(profile));
-              writeLegacy(profile, data.proxyKey);
-              resolve(profile);
+              resolve(await startSession(cred.credential, 'web', opts));
             } catch (e) {
-              setStatus(opts.status, 'Sign-in error: ' + e.message);
+              setStatus(opts.status, e.fromServer ? e.message : 'Sign-in error: ' + e.message);
             }
           },
         });
@@ -235,6 +297,9 @@
     try { await fetch(API + '/auth/sign-out', { method: 'POST', headers: headers() }); } catch {}
     clearAll();
     try { google.accounts.id.disableAutoSelect(); } catch {}
+    if (nativeApp() && socialLogin()) {
+      try { await initNative(); await socialLogin().logout({ provider: 'google' }); } catch {}
+    }
   }
 
   window.Auth = {
