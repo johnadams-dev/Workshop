@@ -769,11 +769,22 @@ const S = {
 // ── Auth (shared auth.js) ────────────────────────────────────────────────────
 // One session for the whole site; the session's name and picture fill the
 // header chip on every visit.
-Auth.ready({ tool: 'Agent Hub', button: document.getElementById('g-signin-btn') })
-  .then(user => {
-    S.user = { email: user.email, name: user.name, picture: user.picture };
-    onSignedIn();
-  });
+// ?sample=1 shows a made-up agent's hub without signing in (agent-hub-sample.js):
+// the iPhone app's "See a sample" for people who aren't our agents, and the demo
+// mode for Apple's reviewers (John Adams, 2026-12-02).
+const SAMPLE_MODE = new URLSearchParams(location.search).has('sample');
+if (SAMPLE_MODE) {
+  const s = document.createElement('script');
+  s.src = './agent-hub-sample.js';
+  s.onload = () => window.startSampleHub && window.startSampleHub();
+  document.head.appendChild(s);
+} else {
+  Auth.ready({ tool: 'Agent Hub', button: document.getElementById('g-signin-btn') })
+    .then(user => {
+      S.user = { email: user.email, name: user.name, picture: user.picture };
+      onSignedIn();
+    });
+}
 
 async function signOut() {
   // Ends the session everywhere on this browser, not just this page, then
@@ -900,7 +911,10 @@ async function loadHubFor(agentId) {
 
   const data = await fetch(`${PROXY_BASE}/agent-hub/${agentId}`, { headers: Auth.headers() }).then(r => r.json());
   if (data.error) throw new Error(data.error);
+  renderHub(agentId, data);
+}
 
+function renderHub(agentId, data) {
   S.viewedAgentId = agentId;
   S.hubData = data;
   document.querySelector('.hero').style.display = 'none';

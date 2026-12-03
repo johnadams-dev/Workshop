@@ -21,12 +21,16 @@
   if (window.__appBack) return;
   window.__appBack = true;
 
+  // Inside the iPhone app (agent-app repo, Capacitor) too: no browser Back there either (2026-12-02).
+  const inApp = () => { try { return !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()); } catch (e) { return false; } };
   const standalone = () =>
-    window.navigator.standalone === true ||
+    inApp() || window.navigator.standalone === true ||
     ['standalone', 'fullscreen', 'minimal-ui'].some((m) => window.matchMedia && window.matchMedia(`(display-mode: ${m})`).matches);
 
   // The app's home pages, and pages saved as their own home-screen apps
-  const HOMES = /^\/?(index\.html)?$|\/(index|agent-hub|roster|sign-installer|checkin)\.html$/i;
+  const HOMES = /^\/?(index\.html)?$|\/(index|agent-hub|app-home|roster|sign-installer|checkin)\.html$/i;
+  // Where Back goes with nothing to go back to: the app's start page in the app, else the Tools page.
+  const HOME = () => (inApp() ? './app-home.html' : './index.html');
 
   function draw() {
     if (!standalone() || HOMES.test(location.pathname)) return;
@@ -57,9 +61,9 @@
         const here = location.href;
         history.back();
         // Nothing to go back to after all (e.g. a page opened in its own window): go home
-        setTimeout(() => { if (location.href === here) location.href = './index.html'; }, 400);
+        setTimeout(() => { if (location.href === here) location.href = HOME(); }, 400);
       } else {
-        location.href = './index.html';
+        location.href = HOME();
       }
     });
     document.body.appendChild(b);
