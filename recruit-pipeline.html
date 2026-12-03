@@ -222,7 +222,7 @@ function tilesHtml() {
   const s = SUMMARY.byStage || {};
   const open = ['new', 'contacted', 'letter2_mailed', 'engaged', 'meeting_set', 'met'];
   return `<div class="tiles">
-    <div class="tile due" onclick="show('today')"><div class="n">${SUMMARY.due}</div><div class="l">Due today or overdue</div></div>
+    <div class="tile due" onclick="show('today')"><div class="n">${SUMMARY.due}</div><div class="l">Due today or overdue · everyone</div></div>
     ${SUMMARY.experienced ? `<div class="tile exp" onclick="show('experienced')"><div class="n">${SUMMARY.experienced.open}</div><div class="l">★ Experienced agents</div></div>` : ''}
     ${open.map(k => `<div class="tile" onclick="LIST={...LIST,stage:'${k}',offset:0};show('prospects')"><div class="n">${s[k] || 0}</div><div class="l">${esc(SUMMARY.labels[k])}</div></div>`).join('')}
     <div class="tile" onclick="LIST={...LIST,stage:'joined',offset:0};show('prospects')"><div class="n">${s.joined || 0}</div><div class="l">Joined us</div></div>
@@ -245,6 +245,15 @@ async function renderToday() {
     const el = document.getElementById('today-list');
     const mine = TODAY_OWNER === 'mine';
     const unreached = d.unreached || [];
+    // The tile counts what's listed below, for the same "Whose" choice (it showed everyone's
+    // 62 above a list of "Mine": John Adams, 2026-12-02).
+    const tile = document.querySelector('.tile.due');
+    if (tile) {
+      const o = TODAY_OWNER && !mine ? OWNERS.find(x => String(x.id) === TODAY_OWNER) : null;
+      const whose = mine ? 'yours' : o ? `${o.first_name} ${o.last_name}` : 'everyone';
+      tile.querySelector('.n').textContent = unreached.length + d.prospects.length;
+      tile.querySelector('.l').textContent = `Due today or overdue · ${whose}`;
+    }
     const card = (p, line1) => `
       <div class="card${isExp(p) ? ' exp' : ''}">
         <div class="who" onclick="openProspect(${p.id})">
