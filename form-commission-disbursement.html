@@ -261,14 +261,23 @@ function adjustmentRows(sideAdjustments, sideLabel) {
 function render({ transaction: t, mls_number, listing_agent, co_listing_agent, buyers_agent, co_buyers_agent, closing_event, referrals, foundation_donors, commission_adjustments }) {
   const ev = closing_event || {};
   const salePrice = ev.sale_price ?? t.current_price;
-  const totalComm = calcCommission(salePrice, t.commission_rate, t.commission_type);
   const coopComm  = calcCoopCommission(salePrice, t.cooperating_commission, t.commission_type);
-  // The listing side's own split, before any concession -- totalComm minus
-  // whatever goes to the cooperating/buyer side. null (not 0) whenever
-  // totalComm itself is unknown (e.g. a pure buyer-side/cooperating deal,
-  // where we never track the full listing-side rate) so it's clearly
+  // The listing side's own split, before any concession: its own rate (total
+  // rate minus the cooperating rate) times the sale price, rounded to the cent
+  // on its own -- the GCI rule in business-rules.md, and what Daily Desk shows
+  // at closing. It used to be (rounded total) minus (rounded buy side), which
+  // can be a cent off: $111,666.67 at 4% total / 2% buy side gave a list side
+  // of $2,233.34 instead of $2,233.33 (John Adams, 2026-12-02). null (not 0)
+  // whenever the total rate is unknown (e.g. a pure buyer-side/cooperating
+  // deal, where we never track the full listing-side rate) so it's clearly
   // distinguished from "we know it and it's zero."
-  const listingSideComm = (totalComm != null && coopComm != null) ? totalComm - coopComm : null;
+  const listRateOnly = (t.commission_rate != null && t.cooperating_commission != null)
+    ? Math.round((Number(t.commission_rate) - Number(t.cooperating_commission)) * 1e6) / 1e6 : null;
+  const listingSideComm = listRateOnly != null ? calcCommission(salePrice, listRateOnly, t.commission_type) : null;
+  // The total shown is the two sides added together, so the form adds up.
+  const totalComm = (listingSideComm != null && coopComm != null)
+    ? Math.round((listingSideComm + coopComm) * 100) / 100
+    : calcCommission(salePrice, t.commission_rate, t.commission_type);
 
   // Concessions made at closing -- a flat dollar deduction from one side's
   // split, entered via the closing modal (transaction_commission_
