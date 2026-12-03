@@ -301,7 +301,7 @@ textarea.fi.tall{min-height:130px}
     <div>
       <div class="flbl">DBAR or Stellar MLS ID</div>
       <div class="mls-bar">
-        <input type="text" id="mlsSearchInput" placeholder="MLS# (e.g. O6218734)…" onkeydown="if(event.key==='Enter')mlsSearch('desc')">
+        <input type="text" id="mlsSearchInput" placeholder="MLS # or address (e.g. O6218734 or 123 Main St)…" onkeydown="if(event.key==='Enter')mlsSearch('desc')">
         <button class="mls-search-btn" id="mlsSearchBtn" onclick="mlsSearch('desc')">🔍 Look Up</button>
       </div>
       <div id="mlsSearchStatus" style="display:none"></div>
@@ -416,7 +416,7 @@ textarea.fi.tall{min-height:130px}
     <div class="photo-left">
       <div class="flbl">Stellar MLS ID</div>
       <div class="mls-bar">
-        <input type="text" id="mlsPhotoSearchInput" placeholder="MLS#…" onkeydown="if(event.key==='Enter')mlsSearch('photo')">
+        <input type="text" id="mlsPhotoSearchInput" placeholder="MLS # or address…" onkeydown="if(event.key==='Enter')mlsSearch('photo')">
         <button class="mls-search-btn" id="mlsPhotoSearchBtn" onclick="mlsSearch('photo')">🔍</button>
       </div>
       <div id="mlsPhotoSearchStatus" style="display:none"></div>
@@ -516,7 +516,7 @@ textarea.fi.tall{min-height:130px}
     <div>
       <div class="flbl">Find Existing Listing</div>
       <div class="mls-bar">
-        <input type="text" id="mlsSearchInputB" placeholder="MLS#…" onkeydown="if(event.key==='Enter')mlsSearchB()">
+        <input type="text" id="mlsSearchInputB" placeholder="MLS # or address…" onkeydown="if(event.key==='Enter')mlsSearchB()">
         <button class="mls-search-btn" id="mlsSearchBtnB" onclick="mlsSearchB()">🔍 Look Up</button>
       </div>
       <div id="mlsSearchStatusB" style="display:none"></div>
@@ -1453,12 +1453,20 @@ async function mlsDoSearch(query) {
   const isId = looksLikeMlsId(query);
 
   if (!isId) {
-    // DeltaNet's /v2/listings endpoint searches by mls_ids only.
-    // Address search is not yet supported — guide the agent to use the MLS number.
-    throw new Error(
-      'Address search is not supported with DeltaNet. Please enter the listing\'s MLS # instead. ' +
-      '(You can find it in the MLS portal or on the listing sheet.)'
-    );
+    // DeltaNet searches by MLS number only, so an address is turned into one
+    // first: the Contract Writer's address search over Stellar and Daytona
+    // (current listings). One match is used straight away; several are offered.
+    const res = await fetchWithRetry(`${mlsProxyUrl}/contract-prep/find-listings`, {
+      method: 'POST', headers: Auth.headers(), body: JSON.stringify({ address: query }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body?.error || 'The address search failed (' + res.status + ').');
+    const found = body.listings || [];
+    if (!found.length) throw new Error('No current listing found at ' + query + ' in Stellar or Daytona. Check the address, or enter the MLS #.');
+    if (found.length === 1) return mlsDoSearch(found[0].mlsNumber);
+    const err = new Error('More than one listing at that address. Pick one:');
+    err.choices = found;
+    throw err;
   }
 
   const params = new URLSearchParams({
@@ -1512,6 +1520,17 @@ async function mlsAnyBoardSearch(query) {
   };
 }
 
+// A search error, or — for an address with several listings — buttons that
+// put the chosen MLS # in the box and search again.
+function mlsErrorHtml(err, inputId, rerun) {
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  if (!err.choices) return '<div class="mls-err">⚠ ' + esc(err.message) + '</div>';
+  return '<div class="mls-err" style="margin-bottom:6px">' + esc(err.message) + '</div>' + err.choices.map(c =>
+    `<button type="button" class="mls-search-btn" style="display:block;width:100%;text-align:left;margin-bottom:6px;white-space:normal"
+      onclick="document.getElementById('${inputId}').value='${esc(c.mlsNumber)}';${rerun}">
+      ${esc(c.address)} — MLS #${esc(c.mlsNumber)} · ${esc(c.status || '')} · ${c.source === 'daytona' ? 'Daytona' : 'Stellar'}</button>`).join('');
+}
+
 // Search Bridge (Stellar) then fall back to Spark (DBAR)
 async function mlsSearch(context) {
   const inputId  = context === 'photo' ? 'mlsPhotoSearchInput'  : 'mlsSearchInput';
@@ -1539,7 +1558,7 @@ async function mlsSearch(context) {
     resultEl.style.display = 'block';
   } catch (err) {
     statusEl.style.display = 'block';
-    statusEl.innerHTML = '<div class="mls-err">⚠ ' + err.message + '</div>';
+    statusEl.innerHTML = mlsErrorHtml(err, inputId, `mlsSearch('${context}')`);
   } finally {
     btnEl.disabled = false;
   }
@@ -1780,7 +1799,7 @@ function mlsSearchB() {
     resultEl.style.display = 'block';
   }).catch(err => {
     statusEl.style.display = 'block';
-    statusEl.innerHTML = '<div class="mls-err">⚠ ' + err.message + '</div>';
+    statusEl.innerHTML = mlsErrorHtml(err, 'mlsSearchInputB', 'mlsSearchB()');
   }).finally(() => { btnEl.disabled = false; });
 }
 
