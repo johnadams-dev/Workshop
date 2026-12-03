@@ -97,6 +97,7 @@
   ul.steps li.bad { color: #b91c1c; }
   ul.steps .why { color: var(--muted); }
 </style>
+<script src="shirley-run-notice.js"></script>
 </head>
 <body>
 <div class="topbar">
@@ -220,6 +221,7 @@
     <!-- Progress -->
     <div class="card" id="runCard" hidden>
       <h2>Form Simplicity: <span id="runTitle"></span></h2>
+      <div id="runNotice" hidden></div>
       <div class="wait" id="runWait" role="status" hidden>
         <div class="big">This takes several minutes.</div>
         <p>You can watch the progress here, or close this page: I'll email you<span id="runWaitText"></span> when it's done.</p>
@@ -387,7 +389,7 @@
     if (!anyChange()) { $("planCard").hidden = true; state.plan = null; return showNeeded(); }
     const my = ++seq;
     try {
-      const r = await Auth.api("/contract-change/plan", { body: { agentId: state.agentId, transId: state.txn.transId, changes: changes() } });
+      const r = await Auth.api("/contract-change/plan", { body: { agentId: state.agentId, transId: state.txn.transId, label: state.txn.address || state.txn.transName, changes: changes() } });
       if (my !== seq) return;
       state.plan = r.plan;
       const p = r.plan;
@@ -454,10 +456,12 @@
     $("runRetry").hidden = $("runRetryHint").hidden = !(r.status === "failed" || stuck);
     $("runWait").hidden = !(r.status === "queued" || r.status === "running") || stuck;
     $("runWaitText").textContent = r.willText ? " and text you" : "";
+    // Waiting for Form Simplicity, or in line for Shirley's login (shirley-run-notice.js)
+    if (window.ShirleyRunNotice) ShirleyRunNotice.show($("runNotice"), r);
     if (stuck) { $("runStatus").textContent = "This seems to have stalled. Try again to pick it up."; return; }
     if (r.status === "done") $("runStatus").textContent = "All done. The form is on the transaction in Form Simplicity, filled in and ready for the buyers and sellers to sign. We've emailed you the link too.";
     else if (r.status === "failed") $("runStatus").textContent = `It stopped before finishing: ${r.error || "something went wrong"}. John Adams has been told, or use Try again.`;
-    else { $("runStatus").textContent = r.status === "queued" ? "Starting up…" : "Adding and filling in the form…"; pollTimer = setTimeout(poll, 5000); }
+    else { $("runStatus").textContent = r.status === "waiting_fs" ? "Waiting for Form Simplicity…" : r.status === "queued" ? (r.line ? "Waiting in line…" : "Starting up…") : "Adding and filling in the form…"; pollTimer = setTimeout(poll, r.status === "waiting_fs" ? 30000 : 5000); }
   }
   $("runRetry").addEventListener("click", async () => {
     $("runRetry").disabled = true;

@@ -91,6 +91,7 @@
   #signin .gbtn { margin-top: 12px; }
   @media (max-width: 600px) { .breakdown .line { font-size: 16px; } }
 </style>
+<script src="shirley-run-notice.js"></script>
 </head>
 <body>
 <div class="topbar">
@@ -204,6 +205,7 @@
     <div class="card" id="runCard" hidden>
       <h2><span class="step">Step 6</span> Form Simplicity: <span id="runTitle"></span></h2>
       <!-- Agents left for Form Simplicity part way through (John Adams, 2026-11-12) -->
+      <div id="runNotice" hidden></div>
       <div class="wait" id="runWait" role="status" hidden>
         <div class="big">This takes about 10 minutes.</div>
         <p>You can watch the progress here, or close this page: I'll email you<span id="runWaitText"></span> when it's done.</p>
@@ -509,13 +511,15 @@
     const stuck = r.status === "running" && Date.now() - new Date(r.updated_at).getTime() > 45 * 60 * 1000;
     $("runWait").hidden = !(r.status === "queued" || r.status === "running") || stuck;
     $("runWaitText").textContent = r.willText ? " and text you" : "";
+    // Waiting for Form Simplicity, or in line for Shirley's login (shirley-run-notice.js)
+    if (window.ShirleyRunNotice) ShirleyRunNotice.show($("runNotice"), r);
     $("runRetry").hidden = $("runRetryHint").hidden = !(r.status === "failed" || stuck);
     if (stuck) { $("runStatus").textContent = "This seems to have stalled. Try again to pick up where it left off."; return; }
     if (r.status === "done") $("runStatus").textContent = "All done. The transaction and its forms are ready in Form Simplicity. We've emailed you the link too.";
     else if (r.status === "failed") $("runStatus").textContent = `It stopped before finishing: ${r.error || "something went wrong"}. What's checked above is done; John Adams has been told, or use Try again.`;
     else {
-      $("runStatus").textContent = r.status === "queued" ? "Starting up…" : "Adding and filling in the forms…";
-      pollTimer = setTimeout(poll, 5000);
+      $("runStatus").textContent = r.status === "waiting_fs" ? "Waiting for Form Simplicity…" : r.status === "queued" ? (r.line ? "Waiting in line…" : "Starting up…") : "Adding and filling in the forms…";
+      pollTimer = setTimeout(poll, r.status === "waiting_fs" ? 30000 : 5000);
     }
   }
 
