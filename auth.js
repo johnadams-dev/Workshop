@@ -299,6 +299,28 @@
         const url = a && a.notification && a.notification.data && a.notification.data.url;
         if (url && /^https:\/\/(www\.)?johnadams\.org\//.test(url)) location.href = url;
       });
+      // While the app is open iOS doesn't show it (2026-12-03, John's test), so
+      // draw our own banner at the top; tapping it opens the notification's page.
+      pn.addListener('pushNotificationReceived', (n) => {
+        const url = n && n.data && n.data.url;
+        const b = document.createElement('div');
+        b.setAttribute('role', 'alert');
+        b.style.cssText = 'position:fixed;left:10px;right:10px;top:calc(10px + env(safe-area-inset-top,0px));z-index:2147483001;'
+          + 'background:#0f2942;color:#fff;border:1px solid #c9a84c;border-radius:14px;padding:12px 14px;'
+          + 'font:15px/1.35 -apple-system,system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35);cursor:pointer;'
+          + 'transition:opacity .3s,transform .3s;transform:translateY(-8px);opacity:0';
+        const t = document.createElement('div'); t.style.fontWeight = '700'; t.textContent = (n && n.title) || 'Adams Cameron Workshop';
+        const m = document.createElement('div'); m.style.opacity = '.85'; m.textContent = (n && n.body) || '';
+        b.append(t, m);
+        const close = () => { b.style.opacity = '0'; setTimeout(() => b.remove(), 300); };
+        b.addEventListener('click', () => {
+          close();
+          if (url && /^https:\/\/(www\.)?johnadams\.org\//.test(url)) location.href = url;
+        });
+        document.body.appendChild(b);
+        requestAnimationFrame(() => { b.style.opacity = '1'; b.style.transform = 'none'; });
+        setTimeout(close, 6000);
+      });
     } catch {}
   })();
   async function forgetPushDevice() {
