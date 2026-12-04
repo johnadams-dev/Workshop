@@ -77,6 +77,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .toggle input:checked + .toggle-slider::before{transform:translateX(19px)}
 .toggle input:disabled + .toggle-slider{opacity:.55;cursor:default}
 
+.test-push{margin-left:6px;font:inherit;font-size:12px;font-weight:600;color:var(--navy,#0f2942);background:#fff;border:1px solid var(--border);border-radius:6px;padding:3px 10px;cursor:pointer}
 .loading, .err-banner{font-size:13px;color:var(--muted);padding:20px 0;text-align:center}
 .err-banner{color:var(--red)}
 </style>
@@ -112,7 +113,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
   <div class="main">
     <div class="page-intro">
       <h1>Communication Preferences</h1>
-      <p>Choose what you'd like to receive by email and by text, for each type of communication below. Changes save automatically.</p>
+      <p>Choose what you'd like to receive by email, by text and as a notification in the Adams Cameron Workshop app, for each type of communication below. Changes save automatically.</p>
     </div>
 
     <div id="admin-banner" class="admin-banner" style="display:none"></div>
@@ -152,7 +153,7 @@ const PROXY      = Auth.API;
 // canonical key here too — office_announcements stays a mirrored, DB-only
 // row).
 const TOPICS = [
-  { key: 'pathfinder',        label: 'Pathfinder',         desc: 'Weekly business-planning check-in reminders and coaching notifications.', wiredEmail: true, wiredSms: true },
+  { key: 'pathfinder',        label: 'Pathfinder',         desc: 'Weekly business-planning check-in reminders and coaching notifications.', wiredEmail: true, wiredSms: true, wiredPush: true },
   { key: 'company_events',    label: 'Company Events',     desc: "Company-wide events and trainings — Annual Meeting, President's Club, Legacy Club, Spring Fling, Christmas Party, and similar.", wiredEmail: true, wiredSms: true },
   { key: 'office_events', mirrorKey: 'office_announcements', label: 'Office Updates', desc: 'Events, trainings, and general announcements specific to your office.', wiredEmail: true, wiredSms: true },
   { key: 'presidents_update', label: "President's Update",  desc: "Regular updates from the company president.", wiredEmail: true, wiredSms: true },
@@ -164,6 +165,10 @@ const TOPICS = [
 // No topic is currently unwired on either channel, so this never renders —
 // kept for whenever a future topic ships with a channel not wired yet.
 const NOT_WIRED_NOTICE = 'Not yet active for this channel — check back soon.';
+// App notifications (push.js, 2026-12-03): a topic shows the "App Notification"
+// switch once its send path checks the push preference (wiredPush). Pathfinder's
+// check-in reminder is the first.
+let pushStatus = null; // { configured, devices } for the signed-in person
 
 let userEmail = '';
 
@@ -211,6 +216,9 @@ async function loadPreferences() {
       banner.style.display = 'none';
     }
 
+    if (!targetAgentId) {
+      pushStatus = await fetch(`${PROXY}/push/status`, { headers: Auth.headers() }).then(r => r.ok ? r.json() : null).catch(() => null);
+    }
     renderTopics();
   } catch (e) {
     wrap.innerHTML = `<div class="err-banner">${esc(e.message)}</div>`;
@@ -236,8 +244,31 @@ function renderTopics() {
       <div class="topic-desc">${esc(t.desc)}</div>
       ${t.smsOnly ? '' : prefRow(t.key, 'email', 'Email', t.wiredEmail)}
       ${prefRow(t.key, 'sms', 'Text Message', t.wiredSms)}
+      ${t.wiredPush ? prefRow(t.key, 'push', 'App Notification', true) : ''}
     </div>
-  `).join('');
+  `).join('') + pushCard();
+}
+
+// Whether this person's phone can get app notifications, and a test button
+function pushCard() {
+  if (targetAgentId || !pushStatus) return '';
+  const inApp = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
+  const body = !pushStatus.configured
+    ? 'App notifications are being set up and will start soon.'
+    : pushStatus.devices
+      ? `App notifications go to ${pushStatus.devices === 1 ? 'your phone' : `your ${pushStatus.devices} phones`} with the Adams Cameron Workshop app. <button class="test-push" onclick="testPush(this)">Send me a test</button>`
+      : inApp
+        ? "This phone isn't set up for notifications yet. Allow notifications for AC Workshop in your iPhone's Settings → Notifications, then open the app again."
+        : 'To get app notifications, install the Adams Cameron Workshop app on your iPhone and sign in.';
+  return `<div class="topic-card"><div class="topic-title">📱 App notifications</div><div class="topic-desc" id="push-card">${body}</div></div>`;
+}
+async function testPush(btn) {
+  btn.disabled = true; btn.textContent = 'Sending…';
+  try {
+    const r = await fetch(`${PROXY}/push/test`, { method: 'POST', headers: Auth.headers() });
+    const d = await r.json();
+    btn.textContent = r.ok && d.sent ? 'Sent — check your phone' : (d.error || d.skipped || "Couldn't send");
+  } catch (e) { btn.textContent = "Couldn't send"; }
 }
 
 function prefRow(topic, channel, label, wired) {

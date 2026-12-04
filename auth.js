@@ -257,6 +257,58 @@
     });
   }
 
+  // ── App notifications (iPhone app; server push.js; 2026-12-03) ──────────
+  // Once someone is signed in inside the app: ask iOS for permission (only the
+  // first time — iOS remembers the answer), register this phone's token with
+  // the server for that person, and re-send it at most weekly. A tapped
+  // notification opens its page. Signing out stops notifications to the phone.
+  const PUSH_KEY = 'ac_push_device';
+  function pushPlugin() {
+    try { return nativeApp() && Capacitor.Plugins && Capacitor.Plugins.PushNotifications; } catch { return null; }
+  }
+  let pushStarted = false;
+  function setupPush() {
+    const pn = pushPlugin();
+    if (!pn || pushStarted || !store.get(K.token) || !user) return;
+    pushStarted = true;
+    (async () => {
+      try {
+        let perm = await pn.checkPermissions();
+        if (/^prompt/.test(perm.receive)) perm = await pn.requestPermissions();
+        if (perm.receive !== 'granted') return;
+        await pn.addListener('registration', async (t) => {
+          const token = t && t.value;
+          if (!token) return;
+          let saved = {};
+          try { saved = JSON.parse(store.get(PUSH_KEY) || '{}'); } catch {}
+          if (saved.token === token && saved.email === user.email && Date.now() - (saved.at || 0) < 7 * 864e5) return;
+          const r = await fetch(API + '/push/devices', { method: 'POST', headers: headers(), body: JSON.stringify({ token, platform: 'ios' }) });
+          if (r.ok) store.set(PUSH_KEY, JSON.stringify({ token, email: user.email, at: Date.now() }));
+        });
+        await pn.addListener('registrationError', (e) => console.warn('[push] registration:', e && e.error));
+        await pn.register();
+      } catch (e) { console.warn('[push]', e && e.message); }
+    })();
+  }
+  // A tapped notification opens its page (only pages on our own site)
+  (function () {
+    const pn = pushPlugin();
+    if (!pn) return;
+    try {
+      pn.addListener('pushNotificationActionPerformed', (a) => {
+        const url = a && a.notification && a.notification.data && a.notification.data.url;
+        if (url && /^https:\/\/(www\.)?johnadams\.org\//.test(url)) location.href = url;
+      });
+    } catch {}
+  })();
+  async function forgetPushDevice() {
+    let saved = {};
+    try { saved = JSON.parse(store.get(PUSH_KEY) || '{}'); } catch {}
+    if (!saved.token) return;
+    try { await fetch(API + '/push/devices', { method: 'DELETE', headers: headers(), body: JSON.stringify({ token: saved.token }) }); } catch {}
+    store.del(PUSH_KEY);
+  }
+
   // Resolves with { email, name, picture } once the person is signed in.
   // With { optional: true } it never prompts: it resolves with the saved
   // session's person, or null — for pages usable without signing in, which
@@ -266,14 +318,14 @@
     if (opts.optional) {
       if (readyPromise) return readyPromise;
       return checkSession(opts.tool).then(profile => {
-        if (profile) { user = profile; readyPromise = Promise.resolve(profile); }
+        if (profile) { user = profile; readyPromise = Promise.resolve(profile); setupPush(); }
         return profile;
       });
     }
     if (!readyPromise) {
       readyPromise = checkSession(opts.tool)
         .then(profile => profile || signIn(opts))
-        .then(profile => { user = profile; return profile; });
+        .then(profile => { user = profile; setupPush(); return profile; });
     }
     return readyPromise;
   }
@@ -294,6 +346,7 @@
   }
 
   async function signOut() {
+    await forgetPushDevice();
     try { await fetch(API + '/auth/sign-out', { method: 'POST', headers: headers() }); } catch {}
     clearAll();
     try { google.accounts.id.disableAutoSelect(); } catch {}

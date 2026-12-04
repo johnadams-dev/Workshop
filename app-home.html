@@ -38,6 +38,20 @@
   #signin { text-align: center; margin-top: 6px; }
   #signin-status { color: var(--muted); font-size: 14px; margin-top: 8px; }
   .loading { text-align: center; color: var(--muted); padding: 60px 0; }
+  /* "Tell us about yourself": goes to the New Recruit Pipeline as an app sign-up (2026-12-03) */
+  #join { background: var(--surface); border: 1px solid var(--gold); border-radius: 14px; padding: 16px; margin: 4px 0 22px; }
+  #join h3 { font-size: 18px; margin-bottom: 4px; }
+  #join .sub { color: var(--muted); font-size: 14px; margin-bottom: 12px; }
+  #join label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 10px 0 4px; }
+  #join input, #join select, #join textarea { width: 100%; font: inherit; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 11px 12px; }
+  #join .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  #join .consent { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; font-size: 13px; color: var(--muted); margin: 14px 0; }
+  #join .consent input { width: auto; margin-top: 3px; flex: none; }
+  #join .trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+  #join-msg { font-size: 14px; margin-bottom: 10px; }
+  #join-msg.err { color: #c0392b; }
+  .thanks { text-align: center; padding: 10px 4px; }
+  .thanks b { display: block; font-size: 18px; margin-bottom: 6px; }
 </style>
 </head>
 <body data-app-back="off">
@@ -50,7 +64,33 @@
     <p>The tools our agents use every day to win listings, market homes and take care of their clients.</p>
   </div>
   <main>
-    <a class="btn gold" href="https://floridarealtorcareers.com">Explore a career with Adams, Cameron</a>
+    <button class="btn gold" id="join-open" type="button">Interested in joining us? Tell us about yourself</button>
+    <form id="join" style="display:none" novalidate>
+      <h3>Let's talk about your career</h3>
+      <div class="sub">Tell us a little about yourself and someone from our team will reach out — usually the same day.</div>
+      <div class="row">
+        <div><label for="j-first">First name</label><input id="j-first" name="first_name" autocomplete="given-name" required></div>
+        <div><label for="j-last">Last name</label><input id="j-last" name="last_name" autocomplete="family-name" required></div>
+      </div>
+      <label for="j-phone">Mobile phone</label><input id="j-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel">
+      <label for="j-email">Email</label><input id="j-email" name="email" type="email" autocomplete="email" inputmode="email">
+      <label for="j-where">Where do you live?</label><input id="j-where" name="location" placeholder="e.g. Ormond Beach, Palm Coast, DeLand">
+      <label for="j-status">Where are you in your career?</label>
+      <select id="j-status" name="license_status">
+        <option value="">Choose one…</option>
+        <option>Thinking about getting my license</option>
+        <option>Taking the course or the state exam</option>
+        <option>Newly licensed</option>
+        <option>Licensed with another brokerage</option>
+      </select>
+      <label for="j-brokerage">Current brokerage <span style="font-weight:400">(if any)</span></label><input id="j-brokerage" name="brokerage" autocomplete="organization">
+      <label for="j-message">Anything you'd like us to know? <span style="font-weight:400">(optional)</span></label><textarea id="j-message" name="message" rows="3"></textarea>
+      <div class="trap" aria-hidden="true"><label for="j-website">Website</label><input id="j-website" name="website" tabindex="-1" autocomplete="off"></div>
+      <label class="consent"><input type="checkbox" id="j-consent" name="consent"><span>I agree to receive calls and text messages from Adams, Cameron &amp; Co. about a real estate career. Message and data rates may apply. Reply STOP to opt out.</span></label>
+      <div id="join-msg"></div>
+      <button class="btn navy" id="join-send" type="submit">Send</button>
+      <a class="btn plain" href="https://floridarealtorcareers.com" style="margin-bottom:0">Or explore careers on our website</a>
+    </form>
     <a class="btn plain" href="./agent-hub.html?sample=1">See a sample Agent Hub</a>
 
     <h2>What our agents get</h2>
@@ -70,6 +110,31 @@
   </main>
 </div>
 <script>
+  // "Tell us about yourself" -> POST /recruit-pipeline/app-signup (public; recorded
+  // in the New Recruit Pipeline like a website sign-up, noted as from the app).
+  (function () {
+    const form = document.getElementById('join'), open = document.getElementById('join-open');
+    const msg = document.getElementById('join-msg'), send = document.getElementById('join-send');
+    open.addEventListener('click', () => { open.style.display = 'none'; form.style.display = ''; document.getElementById('j-first').focus(); });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(form));
+      f.consent = document.getElementById('j-consent').checked;
+      const say = (t, err) => { msg.textContent = t; msg.className = err ? 'err' : ''; };
+      if (!f.first_name.trim() || !f.last_name.trim()) return say('Please enter your first and last name.', true);
+      if (!f.phone.trim() && !f.email.trim()) return say('Please enter a phone number or an email address so we can reach you.', true);
+      send.disabled = true; send.textContent = 'Sending…'; say('');
+      try {
+        const r = await fetch(Auth.API + '/recruit-pipeline/app-signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(f) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'Something went wrong. Please try again.');
+        form.innerHTML = '<div class="thanks"><b>Thank you, ' + (f.first_name.trim().replace(/[<>&"]/g, '')) + '!</b>Someone from our team will reach out soon. In the meantime, take a look at a sample Agent Hub below.</div>';
+      } catch (err) {
+        say(err.message, true); send.disabled = false; send.textContent = 'Send';
+      }
+    });
+  })();
+
   // Signed in already: straight to Agent Hub. Otherwise the welcome, with sign-in.
   Auth.ready({ optional: true }).then((user) => {
     if (user) { location.replace('./agent-hub.html'); return; }
