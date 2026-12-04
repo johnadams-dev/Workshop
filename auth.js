@@ -191,6 +191,7 @@
     store.set(K.token, data.sessionToken);
     store.set(K.profile, JSON.stringify(profile));
     writeLegacy(profile, data.proxyKey);
+    try { sessionStorage.setItem('ac_unlocked', String(Date.now())); } catch {} // just signed in: no Face ID right away
     return profile;
   }
 
@@ -323,6 +324,70 @@
       });
     } catch {}
   })();
+  // ── Face ID lock (iPhone app; 2026-12-03) ─────────────────────────────────
+  // Signed in inside the app: Face ID — or the phone's passcode — opens it when
+  // it starts, and again after 5 minutes away. Moving between pages doesn't ask
+  // (sessionStorage lasts while the app runs). A phone with no Face ID, Touch ID
+  // or passcode set up, or an app build without the plugin, isn't locked.
+  const LOCK_AFTER_MS = 5 * 60e3;
+  const sess = {
+    get(k) { try { return sessionStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { sessionStorage.setItem(k, v); } catch {} },
+  };
+  function biometric() {
+    try { return nativeApp() && Capacitor.Plugins && Capacitor.Plugins.NativeBiometric; } catch { return null; }
+  }
+  let lockEl = null, unlocking = false;
+  function showLock() {
+    if (lockEl) return;
+    lockEl = document.createElement('div');
+    lockEl.style.cssText = 'position:fixed;inset:0;z-index:2147483002;background:#0f2942;color:#fff;display:flex;flex-direction:column;'
+      + 'align-items:center;justify-content:center;gap:14px;font:16px -apple-system,system-ui,sans-serif;text-align:center;padding:24px';
+    lockEl.innerHTML = '<img src="/images/apple-touch-icon-plain.png" alt="" style="width:72px;height:72px;border-radius:16px;background:#fff">'
+      + '<div style="font-weight:700;font-size:20px">Adams Cameron Workshop</div>'
+      + '<div data-lock-msg style="opacity:.8">Locked</div>'
+      + '<button type="button" data-lock-btn style="font:600 16px -apple-system,system-ui,sans-serif;padding:12px 28px;border-radius:10px;border:0;background:#c9a84c;color:#0f2942">Unlock</button>';
+    (document.body || document.documentElement).appendChild(lockEl);
+    lockEl.querySelector('[data-lock-btn]').addEventListener('click', unlock);
+  }
+  function hideLock() { if (lockEl) { lockEl.remove(); lockEl = null; } }
+  async function unlock() {
+    const bio = biometric();
+    if (!bio) { hideLock(); return; }
+    if (unlocking) return;
+    unlocking = true;
+    try {
+      await bio.verifyIdentity({ reason: 'Unlock the Workshop', title: 'Unlock the Workshop', useFallback: true });
+      sess.set('ac_unlocked', String(Date.now()));
+      sess.set('ac_away', '');
+      hideLock();
+    } catch {
+      const m = lockEl && lockEl.querySelector('[data-lock-msg]');
+      if (m) m.textContent = 'Tap Unlock to try again.';
+    } finally { unlocking = false; }
+  }
+  async function lockIfNeeded() {
+    const bio = biometric();
+    if (!bio || !store.get(K.token)) return;
+    const away = Number(sess.get('ac_away') || 0);
+    if (sess.get('ac_unlocked') && !(away && Date.now() - away > LOCK_AFTER_MS)) return;
+    showLock(); // cover the page at once; taken away if this phone can't lock
+    try {
+      const a = await bio.isAvailable({ useFallback: true });
+      if (!a || !a.isAvailable) { sess.set('ac_unlocked', String(Date.now())); hideLock(); return; }
+    } catch { hideLock(); return; }
+    unlock();
+  }
+  if (biometric()) {
+    lockIfNeeded();
+    try {
+      Capacitor.Plugins.App.addListener('appStateChange', (s) => {
+        if (!s.isActive) { if (!lockEl) sess.set('ac_away', String(Date.now())); }
+        else lockIfNeeded();
+      });
+    } catch {}
+  }
+
   async function forgetPushDevice() {
     let saved = {};
     try { saved = JSON.parse(store.get(PUSH_KEY) || '{}'); } catch {}
