@@ -1487,9 +1487,13 @@ async function checkHomePage() {
   }
 }
 
+// "Make Agent Hub my home page" always goes to Agent Hub (John Adams, 2026-12-05),
+// even if the choice couldn't be saved: this device remembers it, and the
+// question comes back on a later visit until the save goes through.
 async function chooseHomePage(homePage) {
   const errEl = document.getElementById('homePageError');
   errEl.style.display = 'none';
+  let saved = false;
   try {
     const r = await fetch(PROXY_BASE + '/agent-comms/home-page', {
       method: 'PUT',
@@ -1497,15 +1501,23 @@ async function chooseHomePage(homePage) {
       body: JSON.stringify({ homePage }),
     });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Request failed');
+    saved = true;
   } catch (e) {
+    console.warn('[home page] not saved:', e.message);
+  }
+  sessionStorage.setItem('ac_home_prompted', '1');
+  if (homePage === 'agent_hub') {
+    localStorage.setItem('ac_home_page', 'agent_hub');
+    location.assign('./agent-hub.html');
+    return;
+  }
+  if (!saved) {
     errEl.textContent = "Your choice couldn't be saved. Try again in a moment.";
     errEl.style.display = 'block';
     return;
   }
   localStorage.setItem('ac_home_page', homePage);
-  sessionStorage.setItem('ac_home_prompted', '1');
   document.getElementById('homePageModal').style.display = 'none';
-  if (homePage === 'agent_hub') location.href = './agent-hub.html';
 }
 
 function visitHubOnce() {
