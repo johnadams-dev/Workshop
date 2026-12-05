@@ -153,11 +153,17 @@
   const el = x => (typeof x === 'function' ? x() : x);
   function setStatus(status, text) { const e = el(status); if (e) e.textContent = text; }
 
-  // Inside the iPhone app (agent-app repo, Capacitor) Google blocks its web
-  // sign-in, so the app's native Google sign-in gives the ID token instead.
+  // Inside the phone app (agent-app repo, Capacitor; iPhone and Android) Google
+  // blocks its web sign-in, so the app's native Google sign-in gives the ID token
+  // instead. On Android the token's audience is the web client (GOOGLE_CLIENT_ID);
+  // Google checks the app's package and signing key against the Android client.
   const IOS_CLIENT_ID = '205198562122-t5095la0lqq9rd2mj9ip8vf8680kvkcc.apps.googleusercontent.com';
   function nativeApp() {
     try { return !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()); } catch { return false; }
+  }
+  // 'ios' or 'android' inside the app (the session's platform), else 'web'
+  function appPlatform() {
+    try { return nativeApp() ? (Capacitor.getPlatform() === 'android' ? 'android' : 'ios') : 'web'; } catch { return 'web'; }
   }
   function socialLogin() {
     try { return window.Capacitor && Capacitor.Plugins && Capacitor.Plugins.SocialLogin; } catch { return null; }
@@ -168,7 +174,8 @@
     if (!sl) return Promise.reject(new Error('This version of the app can’t sign in. Please update it.'));
     if (!nativeInit) {
       nativeInit = sl.initialize({
-        google: { iOSClientId: IOS_CLIENT_ID, iOSServerClientId: GOOGLE_CLIENT_ID, mode: 'online', hostedDomain: 'adamscameron.com' },
+        google: { iOSClientId: IOS_CLIENT_ID, iOSServerClientId: GOOGLE_CLIENT_ID, webClientId: GOOGLE_CLIENT_ID,
+                  mode: 'online', hostedDomain: 'adamscameron.com', skipAuthOnlyAuthorizationAfterSignIn: true },
       }).catch(e => { nativeInit = null; throw e; });
     }
     return nativeInit;
@@ -201,10 +208,12 @@
         setStatus(opts.status, 'Signing in…');
         try {
           await initNative();
-          const res = await socialLogin().login({ provider: 'google', options: { scopes: ['email', 'profile'] } });
+          // Android's plugin refuses a scopes list (email and profile come anyway)
+          const options = appPlatform() === 'android' ? {} : { scopes: ['email', 'profile'] };
+          const res = await socialLogin().login({ provider: 'google', options });
           const idToken = res && res.result && res.result.idToken;
           if (!idToken) throw new Error('Google didn’t return a sign-in. Please try again.');
-          resolve(await startSession(idToken, 'ios', opts));
+          resolve(await startSession(idToken, appPlatform(), opts));
         } catch (e) {
           const msg = String((e && e.message) || e || '');
           if (/cancel/i.test(msg)) setStatus(opts.status, 'Sign in with your @adamscameron.com account.');
@@ -283,7 +292,7 @@
           let saved = {};
           try { saved = JSON.parse(store.get(PUSH_KEY) || '{}'); } catch {}
           if (saved.token === token && saved.email === user.email && Date.now() - (saved.at || 0) < 7 * 864e5) return;
-          const r = await fetch(API + '/push/devices', { method: 'POST', headers: headers(), body: JSON.stringify({ token, platform: 'ios' }) });
+          const r = await fetch(API + '/push/devices', { method: 'POST', headers: headers(), body: JSON.stringify({ token, platform: appPlatform() }) });
           if (r.ok) store.set(PUSH_KEY, JSON.stringify({ token, email: user.email, at: Date.now() }));
         });
         await pn.addListener('registrationError', (e) => console.warn('[push] registration:', e && e.error));
@@ -324,6 +333,18 @@
       });
     } catch {}
   })();
+  // ── Android's Back button (2026-12-05) ───────────────────────────────────
+  // Goes back a page like a browser; on the first page it puts the app in the
+  // background instead of closing it. Registered once per page load.
+  if (appPlatform() === 'android') {
+    try {
+      Capacitor.Plugins.App.addListener('backButton', (e) => {
+        if (e && e.canGoBack) history.back();
+        else Capacitor.Plugins.App.minimizeApp();
+      });
+    } catch {}
+  }
+
   // ── Face ID lock (iPhone app; 2026-12-03) ─────────────────────────────────
   // Signed in inside the app: Face ID — or the phone's passcode — opens it when
   // it starts, and again after 5 minutes away. Moving between pages doesn't ask

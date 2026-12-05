@@ -2,7 +2,7 @@
 // agent-hub-sample.js — Agent Hub with a made-up agent's data, no sign-in
 // (agent-hub.html?sample=1; John Adams, 2026-12-02).
 //
-// What the iPhone app shows people who aren't signed in ("See a sample"), and
+// What the phone app shows people who aren't signed in ("See a sample"), and
 // the demo mode for Apple's App Review. Everything here is invented: no
 // request goes to the server for data. Tapping a tool explains what it does
 // and offers sign-in or a careers link instead of opening it; checklist
