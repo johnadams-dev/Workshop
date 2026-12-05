@@ -854,33 +854,78 @@ async function mailConfirm() {
 }
 
 // ── Reports ─────────────────────────────────────────────────────────────────
+// Timeframe filter (John Adams, 2026-12-05). New licensees count by the date first
+// licensed; our prospects by when they came into the pipeline; "went instead" by the
+// date licensed.
+let REPORT_RANGE = { preset: '12m', from: '', to: '' };
+function reportPresetRange(preset) {
+  const d = new Date(), iso = x => x.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  const back = days => iso(new Date(d.getTime() - days * 86400000));
+  const y = Number(iso(d).slice(0, 4));
+  return ({
+    '30d': [back(30), iso(d)], '90d': [back(90), iso(d)], '6m': [back(182), iso(d)], '12m': [back(365), iso(d)],
+    ytd: [`${y}-01-01`, iso(d)], lastyear: [`${y - 1}-01-01`, `${y - 1}-12-31`], all: ['', ''],
+  })[preset] || null;
+}
+function setReportPreset(p) {
+  REPORT_RANGE.preset = p;
+  const r = reportPresetRange(p);
+  if (r) [REPORT_RANGE.from, REPORT_RANGE.to] = r;
+  renderReports();
+}
+function setReportDates() {
+  REPORT_RANGE = { preset: 'custom', from: document.getElementById('rp-from').value, to: document.getElementById('rp-to').value };
+  renderReports();
+}
+function reportControls() {
+  const opt = (k, l) => `<option value="${k}" ${REPORT_RANGE.preset === k ? 'selected' : ''}>${l}</option>`;
+  return `<div class="controls">
+    <div class="control"><label for="rp-preset">Timeframe</label><select id="rp-preset" onchange="setReportPreset(this.value)">
+      ${opt('30d', 'Last 30 days')}${opt('90d', 'Last 90 days')}${opt('6m', 'Last 6 months')}${opt('12m', 'Last 12 months')}
+      ${opt('ytd', 'This year')}${opt('lastyear', 'Last year')}${opt('all', 'All time')}${opt('custom', 'Custom dates')}</select></div>
+    <div class="control"><label for="rp-from">From</label><input type="date" id="rp-from" value="${esc(REPORT_RANGE.from)}" onchange="setReportDates()"></div>
+    <div class="control"><label for="rp-to">To</label><input type="date" id="rp-to" value="${esc(REPORT_RANGE.to)}" onchange="setReportDates()"></div>
+  </div>`;
+}
+
 async function renderReports() {
   const v = document.getElementById('view');
-  v.innerHTML = '<div class="loading">Loading…</div>';
+  if (REPORT_RANGE.preset !== 'custom' && !REPORT_RANGE.from && REPORT_RANGE.preset !== 'all') {
+    const r = reportPresetRange(REPORT_RANGE.preset); if (r) [REPORT_RANGE.from, REPORT_RANGE.to] = r;
+  }
+  v.innerHTML = reportControls() + '<div id="report-body"><div class="loading">Loading…</div></div>';
+  const body = document.getElementById('report-body');
   try {
-    const d = await Auth.api('/recruit-pipeline/reports/brokerages');
+    const q = new URLSearchParams();
+    if (REPORT_RANGE.from) q.set('from', REPORT_RANGE.from);
+    if (REPORT_RANGE.to) q.set('to', REPORT_RANGE.to);
+    const d = await Auth.api('/recruit-pipeline/reports/brokerages' + (q.toString() ? '?' + q : ''));
     const m = d.market;
+    const span = d.from || d.to
+      ? `${d.from ? fmtDate(d.from) : 'the start'} to ${d.to ? fmtDate(d.to) : 'today'}` : 'all time';
     const bySource = {};
     for (const o of d.outcomes) { const s = bySource[o.source] = bySource[o.source] || { total: 0, licensed: 0, joined: 0, elsewhere: 0 }; s.total += o.n; s.licensed += o.licensed; if (o.stage === 'joined') s.joined += o.n; if (o.stage === 'licensed_elsewhere') s.elsewhere += o.n; }
     const pct = (a, b) => b ? `${Math.round(a / b * 100)}%` : '—';
-    v.innerHTML = `
-      ${m ? `<div class="box"><h3>New licensees in Volusia and Flagler, last 12 months</h3>
-        <p class="small muted" style="margin-bottom:8px">Sales associates first licensed since ${fmtDate(m.from)}, from DBPR's licensee files (checked ${fmtWhen(d.checkedAt)}). The brokerage is where they are today.</p>
+    const marketSpan = d.marketNote ? 'last 12 months' : span;
+    body.innerHTML = `
+      ${m ? `<div class="box"><h3>New licensees in Volusia and Flagler, ${esc(marketSpan)}</h3>
+        ${d.marketNote ? `<p class="small" style="margin-bottom:6px;color:var(--red)">${esc(d.marketNote)}</p>` : ''}
+        <p class="small muted" style="margin-bottom:8px">Sales associates first licensed ${d.marketNote || !(d.from || d.to) ? `since ${fmtDate(m.from)}` : `from ${fmtDate(m.from)}${m.to ? ` to ${fmtDate(m.to)}` : ''}`}, from DBPR's licensee files (checked ${fmtWhen(d.checkedAt)}). The brokerage is where they are today.</p>
         <div class="tiles"><div class="tile"><div class="n">${m.licensed}</div><div class="l">Newly licensed</div></div>
           <div class="tile"><div class="n">${m.ours}</div><div class="l">With us (${pct(m.ours, m.licensed)})</div></div>
           <div class="tile"><div class="n">${m.noBrokerage}</div><div class="l">No brokerage yet</div></div>
           ${Object.entries(m.byCounty).map(([c, x]) => `<div class="tile"><div class="n">${x.ours} / ${x.licensed}</div><div class="l">${c}: with us / licensed</div></div>`).join('')}</div>
         <div class="tbl-wrap"><table><thead><tr><th>Brokerage</th><th class="num">New licensees</th><th class="num">Share</th></tr></thead><tbody>
           ${m.employers.map(e => `<tr${e.ours ? ' style="font-weight:700"' : ''}><td>${esc(e.name)}${e.ours ? ' <span class="tag stage-joined">Us</span>' : ''}</td><td class="num">${e.n}</td><td class="num">${pct(e.n, m.licensed)}</td></tr>`).join('')}
-        </tbody></table></div></div>` : '<div class="empty">Run the licensee check (Imports tab) to see which brokerages new licensees join.</div>'}
-      <div class="box"><h3>Our prospects, by source</h3>
+        </tbody></table></div></div>` : (d.marketNote ? `<div class="empty">${esc(d.marketNote)}</div>` : '<div class="empty">Run the licensee check (Imports tab) to see which brokerages new licensees join.</div>')}
+      <div class="box"><h3>Our prospects, by source — came in ${esc(span)}</h3>
         <div class="tbl-wrap"><table><thead><tr><th>Source</th><th class="num">Prospects</th><th class="num">Licensed</th><th class="num">Joined us</th><th class="num">Joined / licensed</th><th class="num">Licensed elsewhere</th></tr></thead><tbody>
         ${Object.entries(bySource).map(([s, x]) => `<tr><td>${esc(SOURCE_LABELS[s] || s)}</td><td class="num">${x.total.toLocaleString()}</td><td class="num">${x.licensed.toLocaleString()}</td><td class="num">${x.joined}</td><td class="num">${pct(x.joined, x.licensed)}</td><td class="num">${x.elsewhere.toLocaleString()}</td></tr>`).join('')}
         </tbody></table></div>
         <p class="small muted" style="margin-top:6px">"Joined us" includes people the old sheet marked hired, back to 2009. Response rates by letter, text and email come with the sequence.</p></div>
-      ${d.prospectsElsewhere.length ? `<div class="box"><h3>Where our prospects went instead</h3><div class="tbl-wrap"><table><tbody>
+      ${d.prospectsElsewhere.length ? `<div class="box"><h3>Where our prospects went instead — licensed ${esc(span)}</h3><div class="tbl-wrap"><table><tbody>
         ${d.prospectsElsewhere.map(e => `<tr><td>${esc(e.name)}</td><td class="num">${e.n}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
-  } catch (e) { v.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  } catch (e) { body.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 
 // ── Settings: letters and zip routing ───────────────────────────────────────
