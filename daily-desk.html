@@ -3465,6 +3465,8 @@ async function nlSaveListing() {
   );
   if (!nlCommissionType) return;
   if (!confirmCommissionAmount([nlCommissionVal, nlCoopCommissionVal], nlCommissionType, ['Total Commission', 'Buy Side Commission'])) return;
+  const nlCommProblem = commissionProblem({ representsSeller: true, total: isNaN(nlCommissionVal) ? null : nlCommissionVal, buy: isNaN(nlCoopCommissionVal) ? null : nlCoopCommissionVal, type: nlCommissionType });
+  if (nlCommProblem) { alert(nlCommProblem); return; }
   const nlAlsoBuyer = document.getElementById('nl-also-buyer').checked;
   const body = {
     transaction_type: 'seller',
@@ -4765,8 +4767,31 @@ function commBalanceHtml({ total, buy, type, price }) {
   if (total == null) return buy == null ? '' : commSide('Buy Side Commission', buy, type, price) + at;
   if (buy == null) return 'List Side Commission: enter the Buy Side Commission to see the balance.';
   const list = Math.round((total - buy) * 10000) / 10000;
-  const warn = list <= 0 ? '<div style="color:var(--amber); margin-top:4px;">The Buy Side Commission is part of the Total Commission, not added to it. Here it uses up the whole total, so the List Side gets nothing.</div>' : '';
+  const warn = list <= 0 ? '<div style="color:var(--amber); margin-top:4px;">The Buy Side Commission is part of the Total Commission, not added to it. Here it uses up the whole total, so the List Side gets nothing, and this won\'t save. If our side is 2.5% and the buyer\'s side is 2.5%, the Total is 5%.</div>' : '';
   return `${commSide('List Side Commission', list, type, price)} · ${commSide('Buy Side Commission', buy, type, price)}${at}${warn}`;
+}
+// The commission figures Daily Desk won't save (John Adams, 2026-12-08). The same
+// rules as the server's daily-desk/commission-check.js (keep the two in step): the
+// List Side must be more than 0 when we represent the seller, and at closing each
+// side we represent must have its commission. Returns the explanation, or null.
+function commissionProblem({ representsSeller, representsBuyer, total, buy, type = 'percent', closing = false }) {
+  const num = (v) => (v == null || v === '' || isNaN(Number(v)) ? null : Number(v));
+  const unit = (v) => type === 'fixed' ? (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US') : `${Math.round(v * 10000) / 10000}%`;
+  const t = num(total), b = num(buy);
+  const eg = type === 'fixed'
+    ? "For example, $5,000 to us and $4,000 to the buyer's side is a Total of $9,000."
+    : "For example, 2.5% to us and 2.5% to the buyer's side is a Total of 5%.";
+  if (representsSeller && t != null && b != null && t - b <= 0) {
+    return `The Total Commission is both sides together, and the Buy Side Commission is part of it. Here the List Side comes out at ${unit(t - b)}. ${eg}`;
+  }
+  if (!closing) return null;
+  if (representsSeller && t == null) return 'Enter the Total Commission (both sides together) to record this closing.';
+  if (representsSeller && b == null) return "Enter the Buy Side Commission to record this closing (0 if the buyer's side was paid nothing).";
+  if (representsBuyer && !(b > 0)) {
+    return "We represent the buyer, so what we're paid is the Buy Side Commission. "
+      + (t > 0 && !representsSeller ? `Enter it there: it's ${b == null ? 'blank' : '0'}, and ${unit(t)} is in the Total Commission box.` : 'Enter it to record this closing.');
+  }
+  return null;
 }
 // Keeps a block's balance line current as its boxes change. o: { totalId, buyId,
 // outId, also: [more input ids], totalFallback, buyFallback, typeFn, priceFn }
@@ -5032,8 +5057,10 @@ function amUpdateRepFields() {
     // Placeholders show the listing's current commission so it's clear what
     // "leave blank" keeps — this contract's commission can differ from the
     // original listing (e.g. negotiated down for this specific buyer).
+    amState._ucTxn = null;
     GET(`/daily-desk/transactions/${amState.id}`).then(txn => {
       amState.commission_type = txn.commission_type;
+      amState._ucTxn = txn;
       const isFixed = txn.commission_type === 'fixed';
       const unit = isFixed ? '($)' : '(%)';
       const rateEl = document.getElementById('am-uc-commission-rate');
@@ -5397,6 +5424,11 @@ async function amSubmit() {
     if (commCoop != null) fields.cooperatingCommission = commCoop;
     // Each side's NSC on its own; only the sides we represent are shown
     const t0 = amState._closingTxn || {};
+    if (amState._closingTxn) {
+      const closingProblem = commissionProblem({ representsSeller: !!t0.represents_seller, representsBuyer: !!t0.represents_buyer,
+        total: commRate ?? t0.commission_rate, buy: commCoop ?? t0.cooperating_commission, type: amState.commission_type || 'percent', closing: true });
+      if (closingProblem) { alert(closingProblem); return; }
+    }
     const listNsc = t0.represents_seller ? amParseMoney(document.getElementById('am-nsc-list')?.value || '') : null;
     const buyNsc  = t0.represents_buyer ? amParseMoney(document.getElementById('am-nsc-buy')?.value || '') : null;
     const nscError = nscValidationError(listNsc, 'Non-Shared Commission — List Side') || nscValidationError(buyNsc, 'Non-Shared Commission — Buy Side');
@@ -5425,6 +5457,10 @@ async function amSubmit() {
       const ucCommRate = amParseMoney(document.getElementById('am-uc-commission-rate').value);
       const ucCommCoop = amParseMoney(document.getElementById('am-uc-cooperating-commission').value);
       if (!confirmCommissionAmount([ucCommRate, ucCommCoop], amState.commission_type || 'percent', ['Total Commission', 'Buy Side Commission'])) return;
+      const ucT = amState._ucTxn || {};
+      const ucProblem = commissionProblem({ representsSeller: amState._ucTxn ? !!ucT.represents_seller : true,
+        total: ucCommRate ?? ucT.commission_rate, buy: ucCommCoop ?? ucT.cooperating_commission, type: amState.commission_type || 'percent' });
+      if (ucProblem) { alert(ucProblem); return; }
       if (ucCommRate != null) fields.commissionRate = ucCommRate;
       if (ucCommCoop != null) fields.cooperatingCommission = ucCommCoop;
       const ucNonSharedCommission = amParseMoney(document.getElementById('am-uc-non-shared-commission').value);
@@ -7894,6 +7930,11 @@ async function submitFieldCorrection() {
       const toNum = (v) => (v === '' || v == null ? null : Number(v));
       if (!confirmCommissionAmount([toNum(vals.commission_rate), toNum(vals.cooperating_commission)], type,
         ['Total Commission', 'Buy Side Commission'])) return;
+      const fcProblem = commissionProblem({ representsSeller: !!_fcTxnData.represents_seller,
+        representsBuyer: !!_fcTxnData.represents_buyer && fieldName === 'cooperating_commission',
+        total: toNum(vals.commission_rate), buy: toNum(vals.cooperating_commission), type,
+        closing: _fcTxnData.status === 'closed' && fieldName === 'cooperating_commission' });
+      if (fcProblem) { alert(fcProblem); return; }
     }
   }
 
