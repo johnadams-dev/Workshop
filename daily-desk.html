@@ -4563,6 +4563,7 @@ async function amChooseAction(key) {
           <input type="date" id="am-close-date">
         </div>
       </div>
+      <div id="am-mls-closing" style="display:none; margin:-6px 0 14px; font-size:12px; color:var(--text-muted);"></div>
       <div style="margin-bottom:14px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
           <span class="field-label" style="font-family:var(--mono); font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.08em;">${closingParty}(s)</span>
@@ -4700,6 +4701,7 @@ async function amChooseAction(key) {
         coopEl.placeholder = txn.cooperating_commission != null ? String(txn.cooperating_commission) : (isFixed ? 'e.g. 3000' : 'e.g. 3');
       }
       amState._closingTxn = txn;
+      amLoadMlsClosing(amState.id);
       for (const [side, on, cur] of [['list', txn.represents_seller, txn.listing_non_shared_commission], ['buy', txn.represents_buyer, txn.buyer_non_shared_commission]]) {
         const box = document.getElementById('am-nsc-' + side + '-field');
         if (box) box.style.display = on ? 'flex' : 'none';
@@ -4809,6 +4811,41 @@ function wireCommBalance(o) {
   update();
   return update;
 }
+// What the MLS says about this closing (GET /daily-desk/transactions/:id/mls-closing,
+// 2026-12-08). Shown under the price and date; when the MLS has it closed, blank
+// boxes are filled from it, and a date or price that differs is questioned on save
+// (deals that closed in 2024-2025 had been recorded as closing in July 2026).
+async function amLoadMlsClosing(id) {
+  amState._mlsClosing = null;
+  let m;
+  try { m = await GET(`/daily-desk/transactions/${id}/mls-closing`); } catch (e) { return; }
+  if (amState.id !== id || !m || !m.found) return;
+  amState._mlsClosing = m;
+  const el = document.getElementById('am-mls-closing'); if (!el) return;
+  const fmtDate = (d) => { const [y, mo, da] = d.split('-'); return `${+mo}/${+da}/${y}`; };
+  const closed = m.status === 'Closed' && m.close_date;
+  el.textContent = closed
+    ? `${m.mls} MLS #${m.mls_number}: closed ${fmtDate(m.close_date)}${m.close_price ? ' for $' + Number(m.close_price).toLocaleString('en-US') : ''}.`
+    : `${m.mls} MLS #${m.mls_number}: ${m.status || 'status unknown'}, no closing recorded there yet.`;
+  el.style.display = '';
+  if (!closed) return;
+  const dateEl = document.getElementById('am-close-date');
+  if (dateEl && !dateEl.value) dateEl.value = m.close_date;
+  const priceEl = document.getElementById('am-sale-price');
+  if (priceEl && !priceEl.value && m.close_price) { priceEl.value = String(m.close_price); priceEl.dispatchEvent(new Event('input')); }
+}
+function amMlsClosingQuestion(closeDate, salePrice) {
+  const m = amState._mlsClosing;
+  if (!m || m.status !== 'Closed' || !m.close_date) return null;
+  const days = Math.abs(new Date(closeDate) - new Date(m.close_date)) / 86400000;
+  const diffs = [];
+  if (days > 3) diffs.push(`closing date ${m.close_date}`);
+  if (m.close_price && salePrice && Math.abs(salePrice - m.close_price) / m.close_price > 0.01) diffs.push(`sale price $${Number(m.close_price).toLocaleString('en-US')}`);
+  if (!diffs.length) return null;
+  return `The ${m.mls} MLS has a ${diffs.join(' and a ')} for this property, which isn't what you entered. `
+    + `Record the closing with your figures anyway? (Cancel to change them.)`;
+}
+
 // Closing: the Commission Amount due to Adams, Cameron & Co. (the List Side if we
 // represent the seller, the Buy Side if we represent the buyer, less any concession),
 // with each NSC on its own line and never added in. To check against the check(s).
@@ -5401,6 +5438,11 @@ async function amSubmit() {
     if (salePrice != null) fields.salePrice = salePrice;
     const closeDate = document.getElementById('am-close-date').value;
     if (closeDate) fields.closeDate = closeDate;
+    // Both are required (2026-12-08): a blank date used to be recorded as today
+    if (!closeDate) { alert('Enter the closing date, from the closing statement or the MLS.'); return; }
+    if (!(salePrice > 0)) { alert('Enter the sale price to record this closing.'); return; }
+    const mlsQuestion = amMlsClosingQuestion(closeDate, salePrice);
+    if (mlsQuestion && !confirm(mlsQuestion)) return;
     fields.customers = collectCustomers('am');
     // Gift capture for the side NOT being closed here (e.g. a seller-side donor
     // on a contract closing, which only captures buyer contact info above) —
@@ -7795,7 +7837,15 @@ const FC_FIELD_LABELS = {
   listing_non_shared_commission: 'Non-Shared Commission — List Side',
   buyer_non_shared_commission:   'Non-Shared Commission — Buy Side',
   notes:                  'Notes',
+  // On the closing record, so only offered once a closing is recorded (2026-12-08)
+  close_date:             'Closing Date',
+  sale_price:             'Sale Price',
 };
+const FC_CLOSING_FIELDS = ['close_date', 'sale_price'];
+// The closing as recorded: the latest 'closed' event (events come newest first)
+function fcClosedEvent() {
+  return (_fcTxnData?.events || []).find(e => e.event_type === 'closed') || null;
+}
 const FC_CUSTOMER_FIELD_LABELS = {
   name:     'Name',
   nickname: 'Nickname (greeting)',
@@ -7847,7 +7897,7 @@ function fcPopulateFieldOptions() {
   const fieldSel = document.getElementById('fc-field');
   const labels = customerId ? FC_CUSTOMER_FIELD_LABELS : FC_FIELD_LABELS;
   fieldSel.innerHTML = '<option value="">— Select a field —</option>' +
-    Object.entries(labels).map(([k, label]) => `<option value="${k}">${label}</option>`).join('');
+    Object.entries(labels).filter(([k]) => !FC_CLOSING_FIELDS.includes(k) || fcClosedEvent()).map(([k, label]) => `<option value="${k}">${label}</option>`).join('');
   fieldSel.value = '';
   fcPopulateCurrent();
 }
@@ -7867,11 +7917,15 @@ function fcPopulateCurrent() {
     if (customerId) {
       const cust = (_fcTxnData.customers || []).find(c => String(c.id) === customerId);
       val = cust ? (cust[field] ?? '') : '';
+    } else if (FC_CLOSING_FIELDS.includes(field)) {
+      const ev = fcClosedEvent();
+      val = ev && ev[field] != null ? (field === 'close_date' ? String(ev[field]).slice(0, 10) : String(Number(ev[field]))) : '';
     } else {
       val = _fcTxnData ? (_fcTxnData[field] ?? '') : '';
     }
   }
   document.getElementById('fc-current').textContent = val || '(blank)';
+  document.getElementById('fc-new-value').type = field === 'close_date' ? 'date' : 'text';
 
   const textInput = document.getElementById('fc-new-value');
   const selectInput = document.getElementById('fc-new-value-select');
@@ -7908,6 +7962,8 @@ async function submitFieldCorrection() {
 
   if (!fieldName) { alert('Please select a field to correct.'); return; }
   if (!reason)    { alert('A reason is required.'); document.getElementById('fc-reason').focus(); return; }
+  if (fieldName === 'close_date' && !/^\d{4}-\d{2}-\d{2}$/.test(newValue)) { alert('Enter the closing date.'); return; }
+  if (fieldName === 'sale_price' && !(Number(newValue.replace(/[$,\s]/g, '')) > 0)) { alert('Enter the sale price as a number, e.g. 350000.'); return; }
   if (FC_NUMERIC_FIELDS.includes(fieldName) && newValue !== '' && !/^\d+(\.\d+)?$/.test(newValue)) {
     alert(`${FC_FIELD_LABELS[fieldName]} must be a plain number (no "%" or other characters).`);
     document.getElementById('fc-new-value').focus();
