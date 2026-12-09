@@ -42,6 +42,7 @@ main { max-width: 1000px; margin: 0 auto; padding-inline: 16px; padding-block: 1
 .vendor { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 8px; }
 .v-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 10px 14px; align-items: center; }
 .v-main { min-width: 0; cursor: pointer; }
+.v-head:has(.v-pick) { grid-template-columns: auto minmax(0, 1fr) auto; }
 .v-name { font-weight: 700; }
 .v-logo { float: left; width: 44px; height: 44px; object-fit: contain; margin-right: 12px; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
 .logo-field { display: flex; flex-direction: column; gap: 6px; font-size: .85rem; font-weight: 600; }
@@ -90,11 +91,19 @@ form.vform { background: var(--surface); border: 1px solid var(--border); border
 .dupe { font-size: .8rem; color: #8a6d1d; }
 .msg, .empty { text-align: center; color: var(--muted); padding: 28px 12px; }
 .note { font-size: .8rem; color: var(--muted); }
+.share-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: -4px 0 12px; }
+.v-pick { width: 20px; height: 20px; margin: 0 4px 0 0; flex: none; accent-color: var(--navy); cursor: pointer; }
+.share-bar { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+  margin: 12px -4px 0; padding: 10px 12px; background: var(--navy); color: #fff; border-radius: 10px; box-shadow: 0 -2px 12px rgba(0,0,0,.15); }
+.share-bar .grow { flex: 1 1 auto; font-weight: 600; }
+.share-bar .btn { background: #fff; }
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--navy); color: #fff; padding: 10px 18px; border-radius: 8px; font-size: .9rem; z-index: 50; max-width: calc(100% - 32px); }
 .toast.err { background: var(--red); }
 #gate { max-width: 420px; margin: 10vh auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 28px; text-align: center; }
 @media (max-width: 640px) {
   .v-head { grid-template-columns: 1fr; }
+  .v-head:has(.v-pick) { grid-template-columns: auto minmax(0, 1fr); }
+  .v-head:has(.v-pick) .v-acts { grid-column: 2; }
   .v-acts { justify-content: flex-start; }
   .v-body { grid-template-columns: 1fr; }
   .v-body dt { margin-top: 6px; }
@@ -107,8 +116,9 @@ form.vform { background: var(--surface); border: 1px solid var(--border); border
   <div class="hdr">
     <h1>Vendor Directory</h1>
     <nav>
-      <a href="./feedback.html?tool=vendors">Feedback</a>
-      <a href="./index.html">← Tools</a>
+      <a href="./feedback.html?tool=vendors" id="feedbackLink">Feedback</a>
+      <a href="./index.html" id="toolsLink">← Tools</a>
+      <a href="#" id="signInLink" hidden>Staff sign in</a>
     </nav>
   </div>
 </header>
@@ -137,7 +147,17 @@ form.vform { background: var(--surface); border: 1px solid var(--border); border
       <select id="fCat" aria-label="Category"><option value="">All categories</option></select>
       <select id="fArea" aria-label="Area"><option value="">All areas</option></select>
     </div>
+    <div class="share-row">
+      <button class="btn" id="shareModeBtn" title="Pick several vendors and email them to a customer">Share several…</button>
+      <span class="note" id="shareHint" hidden>Tick the vendors to share, then choose Email or Copy below.</span>
+    </div>
     <div id="list"><div class="msg">Loading…</div></div>
+    <div class="share-bar" id="shareBar" hidden>
+      <span class="grow" id="shareCount">0 selected</span>
+      <button class="btn" onclick="shareSelected('email')">Email</button>
+      <button class="btn" onclick="shareSelected('copy')">Copy</button>
+      <button class="btn" onclick="setShareMode(false)">Cancel</button>
+    </div>
   </section>
 
   <section id="tab-add" hidden>
@@ -175,6 +195,9 @@ const S = {
   open: new Set(),     // expanded vendor ids
   editing: null,       // vendor id being edited
   editingIn: null,     // where its form is open: 'review', or 'browse:<category heading>'
+  visitor: false,      // not signed in: the public list only (GET /vendors/public)
+  sharing: false,      // "Share several" mode: checkboxes on the list
+  picked: new Set(),   // vendor ids ticked to share
 };
 const RENEWAL_DAYS = 365;   // vendors confirm their own details once a year
 
@@ -187,15 +210,24 @@ function toast(msg, err) {
   t.setAttribute('role', 'status'); document.body.appendChild(t); setTimeout(() => t.remove(), 4000);
 }
 
-// ── Sign-in (shared auth.js; the gate shows only when needed) ──
-Auth.ready({
-  tool: 'Vendor Directory',
-  button: document.getElementById('g-signin-btn'),
-  onSignInNeeded: () => { document.getElementById('gate').hidden = false; },
-}).then(() => {
-  document.getElementById('gate').hidden = true;
+// ── Sign-in (shared auth.js) ──
+// Open to everyone (John Adams, 2026-12-09): without a session the page shows
+// the approved list read-only (GET /vendors/public), with sharing; adding,
+// editing and the Review tab need an Adams Cameron sign-in ("Staff sign in").
+Auth.ready({ optional: true, tool: 'Vendor Directory' }).then(user => {
+  if (user) return start();
+  S.visitor = true;
+  // A visitor isn't counted by the session check, so log the visit here
+  fetch(Auth.API + '/log/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ tool: 'Vendor Directory', email: '' }) }).catch(() => {});
   start();
 });
+document.getElementById('signInLink').onclick = (e) => {
+  e.preventDefault();
+  document.getElementById('gate').hidden = false;
+  document.getElementById('app').hidden = true;
+  Auth.ready({ tool: 'Vendor Directory', button: document.getElementById('g-signin-btn') }).then(() => location.reload());
+};
 
 async function start() {
   document.getElementById('app').hidden = false;
@@ -203,21 +235,31 @@ async function start() {
   ['q', 'fCat', 'fArea'].forEach(id => document.getElementById(id).addEventListener('input', renderBrowse));
   ['rStatus', 'rq'].forEach(id => document.getElementById(id).addEventListener('input', renderReview));
   document.getElementById('importBtn').onclick = importSheet;
+  document.getElementById('shareModeBtn').onclick = () => setShareMode(!S.sharing);
+  if (S.visitor) {
+    document.querySelector('.tab[data-tab="add"]').hidden = true;
+    document.querySelector('.tabs').hidden = true;
+    document.getElementById('feedbackLink').hidden = true;
+    document.getElementById('toolsLink').hidden = true;
+    document.getElementById('signInLink').hidden = false;
+  }
   try {
     let lists;
-    [S.me, lists] = await Promise.all([Auth.api('/vendors/me'), Auth.api('/vendors/lists')]);
+    [S.me, lists] = await Promise.all([
+      S.visitor ? Promise.resolve({ email: null, isAdmin: false }) : Auth.api('/vendors/me'),
+      Auth.api('/vendors/lists')]);
     S.cats = lists.categories; S.areas = lists.areas;
   } catch (e) {
     document.getElementById('list').innerHTML = `<div class="msg">Couldn't load the directory: ${esc(e.message)}</div>`;
     return;
   }
   renderFilters();
-  resetAddForm();
+  if (!S.visitor) resetAddForm();
   if (S.me.isAdmin) document.querySelector('.tab[data-tab="review"]').hidden = false;
   await loadBrowse();
   if (S.me.isAdmin) await loadAll();
   const tab = new URLSearchParams(location.search).get('tab');
-  if (tab === 'add' || (tab === 'review' && S.me.isAdmin)) showTab(tab);
+  if ((tab === 'add' && !S.visitor) || (tab === 'review' && S.me.isAdmin)) showTab(tab);
 }
 
 function showTab(name) {
@@ -258,7 +300,7 @@ function covers(v, areaName) {
 
 async function loadBrowse() {
   try {
-    S.vendors = await Auth.api('/vendors');
+    S.vendors = await Auth.api(S.visitor ? '/vendors/public' : '/vendors');
     renderBrowse();
   } catch (e) {
     document.getElementById('list').innerHTML = `<div class="msg">Couldn't load vendors: ${esc(e.message)}</div>`;
@@ -318,6 +360,7 @@ function actionsHtml(v) {
   if (v.email) a.push(`<a class="ic" href="mailto:${esc(v.email)}" title="${esc(v.email)}" aria-label="Email ${esc(v.name)}">✉️</a>`);
   if (v.website) a.push(`<a class="ic" href="${esc(v.website)}" target="_blank" rel="noopener" title="Website" aria-label="${esc(v.name)} website">🌐</a>`);
   if (v.google_url) a.push(`<a class="ic" href="${esc(v.google_url)}" target="_blank" rel="noopener" title="Google reviews" aria-label="${esc(v.name)} on Google">⭐</a>`);
+  if (v.status === 'approved') a.push(`<button type="button" class="ic" onclick="shareVendors([${v.id}], 'email')" title="Share by email" aria-label="Share ${esc(v.name)} by email">📤</button>`);
   return a.join('');
 }
 
@@ -370,6 +413,7 @@ function vendorHtml(v, review, group) {
   const dupe = review && v.status === 'pending' ? dupeNote(v) : '';
   return `<div class="vendor" ${review ? `id="r-${v.id}"` : `data-v="${v.id}"`}>
     <div class="v-head">
+      ${!review && S.sharing && v.status === 'approved' ? `<input type="checkbox" class="v-pick" aria-label="Share ${esc(v.name)}" ${S.picked.has(v.id) ? 'checked' : ''} onchange="pickVendor(${v.id}, this.checked)">` : ''}
       <div class="v-main" role="button" tabindex="0" aria-expanded="${open}" onclick="toggle(${v.id})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggle(${v.id})}">
         ${v.logo_url ? `<img class="v-logo" src="${esc(v.logo_url)}" alt="" loading="lazy">` : ''}
         <div class="v-name">${esc(v.name)}${statusPill(v)}${review && needsRecheck(v) ? ' <span class="pill red">Needs renewal</span>' : ''}${review && needsEmail(v) ? ' <span class="pill red">Needs email</span>' : ''}</div>
@@ -388,6 +432,74 @@ function toggle(id) {
   S.open.has(id) ? S.open.delete(id) : S.open.add(id);
   if (S.editing === id) S.editing = S.editingIn = null;
   renderBrowse(); if (S.all) renderReview();
+}
+
+// ── Sharing with a customer (2026-12-09) ──────────────────────────────────
+// One vendor (📤) or several ("Share several…", tick, Email or Copy). Email
+// opens the person's own mail app with the vendors written out; nothing is
+// sent or stored by us. Only approved vendors can be shared.
+function setShareMode(on) {
+  S.sharing = on;
+  if (!on) S.picked.clear();
+  document.getElementById('shareModeBtn').textContent = on ? 'Done sharing' : 'Share several…';
+  document.getElementById('shareHint').hidden = !on;
+  updateShareBar();
+  renderBrowse();
+}
+function pickVendor(id, on) {
+  on ? S.picked.add(id) : S.picked.delete(id);
+  updateShareBar();
+  // The same vendor can be listed under several categories: keep its boxes in step
+  document.querySelectorAll(`[data-v="${id}"] .v-pick`).forEach(b => b.checked = on);
+}
+function updateShareBar() {
+  document.getElementById('shareBar').hidden = !S.sharing;
+  const n = S.picked.size;
+  document.getElementById('shareCount').textContent = `${n} vendor${n === 1 ? '' : 's'} selected`;
+}
+function shareSelected(how) {
+  if (!S.picked.size) { toast('Tick at least one vendor to share.', true); return; }
+  shareVendors([...S.picked], how);
+}
+function vendorText(v) {
+  const lines = [v.name.toUpperCase()];
+  const what = [v.categories.join(', '), v.specialty].filter(Boolean).join(' — ');
+  if (what) lines.push(what);
+  if (v.contact_name) lines.push('Contact: ' + v.contact_name);
+  const phones = [v.phone && 'Phone: ' + v.phone, v.phone_alt && 'Other: ' + v.phone_alt, v.cell && 'Cell: ' + v.cell].filter(Boolean);
+  if (phones.length) lines.push(phones.join('   '));
+  if (v.email) lines.push('Email: ' + v.email);
+  if (v.website) lines.push('Website: ' + v.website);
+  if (v.google_url) lines.push('Google reviews: ' + v.google_url);
+  if (v.areas.length) lines.push('Serves: ' + v.areas.join(', '));
+  return lines.join('\n');
+}
+async function shareVendors(ids, how) {
+  const list = ids.map(id => S.vendors.find(v => v.id === id)).filter(v => v && v.status === 'approved');
+  if (!list.length) return;
+  const subject = list.length === 1 ? `Vendor: ${list[0].name}` : `${list.length} vendors from Adams, Cameron & Co.`;
+  const text = (list.length === 1 ? 'Here is a vendor you may find helpful:' : 'Here are some vendors you may find helpful:')
+    + '\n\n' + list.map(vendorText).join('\n\n')
+    + `\n\nFrom the Adams, Cameron & Co. Vendor Directory: ${location.origin}/vendors.html`
+    + '\nBeing on this list is not a referral, recommendation or endorsement by Adams, Cameron & Co. Please do your own research before hiring.';
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+  };
+  if (how === 'copy') {
+    toast(await copy() ? 'Copied. Paste it into an email or text.' : "Couldn't copy here. Use Email instead.", false);
+    return;
+  }
+  let url = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+  // Some mail apps cut off long links: past that, copy the list and open an
+  // email with just the subject, for pasting.
+  if (url.length > 1900) {
+    const ok = await copy();
+    url = `mailto:?subject=${encodeURIComponent(subject)}`;
+    toast(ok ? 'The list is long, so it was copied: paste it into the email that opens.' : 'The list is too long to email from here; share fewer at a time.', !ok);
+    if (!ok) return;
+  }
+  location.href = url;
+  if (S.sharing && ids.length > 1) setShareMode(false);
 }
 
 // ── Review (admins) ────────────────────────────────────────────────────────
