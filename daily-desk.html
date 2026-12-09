@@ -4243,7 +4243,9 @@ function closeActionModal() {
 const DELETE_CONFIRM_STATUSES = { under_contract: 'Under Contract', pending: 'Pending', closed: 'Closed' };
 const normStatusWord = s => String(s || '').toLowerCase().replace(/[^a-z]/g, '');
 
-async function deleteTransaction(id, address, status) {
+// Address and status come from the Actions modal's state: the button used to pass
+// amState.address, which doesn't exist, so the prompts said Delete "" (2026-12-08).
+async function deleteTransaction(id, address = amState.addr || '', status = amState.status || '') {
   // Warn first when a sign request is open, a sign is still up, or a lockbox
   // is checked out to this listing (2026-11-22). The delete removes the sign
   // records with the transaction; it doesn't touch lockboxes.
@@ -4331,7 +4333,7 @@ function amShowChoose() {
   if (STATE.isAdmin) {
     listEl.innerHTML += `
       <div style="border-top:1px solid var(--ink-border);margin-top:10px;padding-top:10px">
-        <div class="action-item" onclick="deleteTransaction('${amState.id}','${(amState.address||'').replace(/'/g,"\\'")}','${amState.status||''}')">
+        <div class="action-item" onclick="deleteTransaction('${amState.id}')">
           <div class="action-item-icon">🗑</div>
           <div class="action-item-text">
             <div class="action-item-title" style="color:var(--red)">Delete Transaction</div>
