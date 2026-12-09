@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shirley's Broker Review — Adams Cameron</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="auth.js"></script>
+<style>
+:root{--navy:#1B3A5C;--blue:#2E75B6;--gold:#C9A84C;--bg:#F4F6F9;--surface:#fff;--border:#DDE1E9;--text:#1A1D23;--muted:#6B7280;--red:#DC2626;--green:#16A34A;--amber:#D97706}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);font-size:15px;line-height:1.5}
+#auth-gate{min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--navy)}
+.signin-card{background:#fff;border-radius:12px;padding:36px 28px;text-align:center;box-shadow:0 8px 40px rgba(0,0,0,.25);max-width:380px;width:90%}
+.signin-card h2{font-size:20px;color:var(--navy);margin-bottom:8px}
+.signin-card p{font-size:13px;color:var(--muted);margin-bottom:24px}
+.signin-google{display:flex;justify-content:center}
+.topbar{background:var(--navy);border-bottom:3px solid var(--gold);height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;position:sticky;top:0;z-index:100}
+.topbar-left{display:flex;align-items:center;gap:10px;min-width:0}
+.topbar-logo{color:var(--gold);font-size:11px;font-weight:800;letter-spacing:2px}
+.topbar-sep{color:rgba(255,255,255,.3)}
+.topbar-title{color:#fff;font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar-right{display:flex;align-items:center;gap:14px}
+.topbar-link{font-size:12px;color:rgba(255,255,255,.6);text-decoration:none;white-space:nowrap}
+.topbar-link:hover{color:#fff}
+.main{max-width:980px;margin:0 auto;padding:16px 16px 80px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:14px}
+h2{font-size:18px;color:var(--navy);margin-bottom:4px}
+.sub{color:var(--muted);font-size:13px}
+.empty{color:var(--muted);text-align:center;padding:24px}
+table.list{width:100%;border-collapse:collapse;font-size:14px}
+table.list td,table.list th{padding:8px 6px;border-bottom:1px solid #EEF0F4;text-align:left;vertical-align:top}
+table.list th{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+table.list tr.click{cursor:pointer}
+table.list tr.click:hover{background:#F8FAFC}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;background:#EEF0F4;color:var(--muted);white-space:nowrap}
+.pill.waiting,.pill.posting{background:#FEF3C7;color:#92400E}
+.pill.done{background:#DCFCE7;color:#166534}
+.pill.partial,.pill.failed{background:#FEE2E2;color:#991B1B}
+.pill.todo{background:#DBEAFE;color:#1E3A8A}
+.row{border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;background:#fff}
+.row.has-note{border-left:4px solid var(--amber)}
+.row-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.row-name{font-weight:600}
+.row-meta{font-size:12px;color:var(--muted)}
+.sev{font-size:11px;font-weight:700;text-transform:uppercase;margin-right:6px}
+.sev.high{color:var(--red)}.sev.mid{color:var(--amber)}.sev.low{color:var(--blue)}.sev.unable{color:var(--muted)}
+.evidence{font-size:12px;color:var(--muted);margin-top:4px}
+select,textarea{font-family:inherit;font-size:14px;border:1px solid var(--border);border-radius:8px;padding:7px 9px;background:#fff;color:var(--text)}
+textarea{width:100%;min-height:54px;margin-top:8px;resize:vertical}
+textarea:disabled{background:var(--bg);color:var(--muted)}
+.bar{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--border);padding:12px 16px;display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin:0 -16px}
+.btn{border:none;border-radius:8px;padding:11px 18px;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit}
+.btn-primary{background:var(--navy);color:#fff}
+.btn-primary:disabled{opacity:.45;cursor:default}
+.btn-secondary{background:#fff;color:var(--navy);border:1px solid var(--border)}
+.msg{font-size:13px}
+.msg.err{color:var(--red)}.msg.ok{color:var(--green)}
+.notice{background:#FFFBEB;border:1px solid #FDE68A;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:12px}
+.notice.ok{background:#F0FDF4;border-color:#BBF7D0}
+a{color:var(--blue)}
+</style>
+</head>
+<body>
+
+<div id="auth-gate">
+  <div class="signin-card">
+    <h2>Shirley's Broker Review</h2>
+    <p>Sign in with your Adams Cameron Google account to review Shirley's notes.</p>
+    <div class="signin-google"><div id="g-signin-btn"></div></div>
+  </div>
+</div>
+
+<div id="app" style="display:none">
+  <div class="topbar">
+    <div class="topbar-left">
+      <span class="topbar-logo">ACC</span><span class="topbar-sep">/</span>
+      <span class="topbar-title" id="title">Shirley's Broker Review</span>
+    </div>
+    <div class="topbar-right">
+      <a class="topbar-link" href="./index.html">← Tools</a>
+      <a class="topbar-link" id="back-list" href="./shirley-review.html" style="display:none">← All reviews</a>
+      <a class="topbar-link" href="./feedback.html?tool=shirley-review">Feedback</a>
+    </div>
+  </div>
+  <div class="main" id="main"><div class="empty">Loading…</div></div>
+</div>
+
+<script>
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const when = (d) => d ? new Date(d).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+const main = document.getElementById("main");
+const id = new URLSearchParams(location.search).get("id");
+const POST_LABEL = { waiting: "Waiting for Shirley", posting: "Shirley is posting", done: "Posted", partial: "Partly posted", failed: "Not posted", dismissed: "Not sent" };
+let data = null, follow = null;
+
+Auth.ready({ tool: "Shirley's Broker Review", button: document.getElementById("g-signin-btn") }).then(() => {
+  document.getElementById("auth-gate").style.display = "none";
+  document.getElementById("app").style.display = "block";
+  id ? loadReview() : loadList();
+});
+
+function denied(e) {
+  main.innerHTML = `<div class="card"><div class="empty">${e.status === 403 ? "Shirley's broker review is for managers and staff." : esc(e.message)}</div></div>`;
+}
+
+// ── All reviews ──
+async function loadList() {
+  let r;
+  try { r = await Auth.api("/shirley-review/reviews"); } catch (e) { return denied(e); }
+  const rows = (r.reviews || []).map((x) => {
+    const state = x.post_status ? `<span class="pill ${esc(x.post_status)}">${esc(POST_LABEL[x.post_status] || x.post_status)}</span>`
+      : x.status === "reviewed" ? `<span class="pill todo">Ready for you</span>` : `<span class="pill">${esc(x.status)}</span>`;
+    const click = x.status === "reviewed" ? `class="click" onclick="location.href='?id=${x.id}'"` : "";
+    return `<tr ${click}><td>${esc(when(x.received_at))}</td><td><b>${esc(x.transaction)}</b><div class="row-meta">${esc(x.review_type)} · ${esc(x.agent_name)}</div></td>
+      <td>${x.status === "reviewed" ? `${x.finding_count || 0} note${x.finding_count == 1 ? "" : "s"}` : esc((x.error || "").slice(0, 80))}</td><td>${state}</td></tr>`;
+  }).join("");
+  main.innerHTML = `<div class="card"><h2>Shirley's reviews</h2><p class="sub" style="margin-bottom:10px">Open a reviewed file to check Shirley's notes and send them to its Form Simplicity checklist.</p>
+    ${rows ? `<table class="list"><tr><th>Submitted</th><th>File</th><th>Shirley</th><th></th></tr>${rows}</table>` : `<div class="empty">No reviews yet.</div>`}</div>`;
+}
+
+// ── One review ──
+async function loadReview() {
+  document.getElementById("back-list").style.display = "";
+  try { data = await Auth.api(`/shirley-review/reviews/${encodeURIComponent(id)}`); } catch (e) { return denied(e); }
+  render();
+}
+
+function render() {
+  const rv = data.review, p = rv.post || {};
+  document.getElementById("title").textContent = rv.transaction;
+  const locked = ["waiting", "posting", "done"].includes(p.status);
+  const options = (sel, disabled) => `<select data-k="action" ${disabled ? "disabled" : ""}>${Object.entries(data.actions).map(([k, a]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${esc(a.label)}</option>`).join("")}</select>`;
+  const status = !p.status ? "" : p.status === "done"
+    ? `<div class="notice ok"><b>Posted ${esc(when(p.postedAt))}.</b> ${rv.reviewUrl ? `<a href="${esc(rv.reviewUrl)}" target="_blank" rel="noopener">Open the review in Form Simplicity</a> and click` : "In Form Simplicity, click"} <b>Approve</b> or <b>Reject</b> on the file.</div>`
+    : ["waiting", "posting"].includes(p.status) ? `<div class="notice"><b>${esc(POST_LABEL[p.status])}…</b> Approved by ${esc(p.approvedBy || "")}. This page updates on its own.</div>`
+    : p.status === "dismissed" ? `<div class="notice">Not sent (${esc(p.approvedBy || "")}). You can still send notes below.</div>`
+    : `<div class="notice"><b>${esc(POST_LABEL[p.status])}.</b> ${esc(p.result?.error || "")} ${resultList(p.result)} You can send again: notes already on the checklist aren't written twice.</div>`;
+  const rows = data.items.map((it, i) => {
+    const writes = data.actions[it.action]?.note;
+    return `<div class="row ${it.findings.length ? "has-note" : ""}" data-i="${i}">
+      <div class="row-head"><div><div class="row-name">${esc(it.item)}</div>
+        <div class="row-meta">${esc(it.status)}${it.file ? ` · ${esc(it.file)}` : " · no file"}</div></div>
+        ${options(it.action, locked)}</div>
+      ${it.findings.map((f) => `<div class="evidence"><span class="sev ${esc(f.severity)}">${esc(f.severity)}</span>${esc(f.evidence)}</div>`).join("")}
+      <textarea data-k="note" placeholder="${writes ? "Note for the agent" : "No note (choose an action with a note to write one)"}" ${locked || !writes ? "disabled" : ""}>${esc(it.note)}</textarea>
+    </div>`;
+  }).join("");
+  const unplaced = (data.unplaced || []).length ? `<div class="card"><b>Shirley's notes that don't match a checklist row</b><p class="sub">Copy one into a row's note if it belongs there.</p>
+    ${data.unplaced.map((f) => `<div class="evidence" style="font-size:13px;color:var(--text)"><span class="sev ${esc(f.severity)}">${esc(f.severity)}</span><b>${esc(f.item)}:</b> ${esc(f.note)} <span style="color:var(--muted)">(${esc(f.evidence)})</span></div>`).join("")}</div>` : "";
+  main.innerHTML = `
+    <div class="card"><h2>${esc(rv.transaction)}</h2>
+      <div class="sub">${esc(rv.reviewType)} · ${esc(rv.agentName)} · submitted ${esc(when(rv.receivedAt))}${rv.reviewUrl ? ` · <a href="${esc(rv.reviewUrl)}" target="_blank" rel="noopener">Open in Form Simplicity</a>` : ""}</div>
+      ${rv.facts ? `<p class="sub" style="margin-top:6px"><b>Facts:</b> ${esc(rv.facts)}</p>` : ""}
+      ${(rv.dateProblems || []).length ? `<p class="sub" style="margin-top:6px;color:var(--red)"><b>Contract dates:</b> ${rv.dateProblems.map(esc).join("; ")}</p>` : ""}
+      <p class="sub" style="margin-top:8px">Check each note, change the wording or the action, then send. Shirley puts the notes on the rows and marks the items you chose; nothing reaches the agent until you send. You still <b>Approve</b> or <b>Reject</b> the file in Form Simplicity.</p>
+    </div>
+    ${status}${unplaced}
+    <div id="rows">${rows}</div>
+    ${locked ? "" : `<div class="bar"><span class="msg" id="msg"></span>
+      <button class="btn btn-secondary" onclick="dismiss()">Don't post</button>
+      <button class="btn btn-primary" id="send" onclick="send()">Send to Form Simplicity</button></div>`}`;
+  document.querySelectorAll("#rows .row").forEach((el) => {
+    const i = +el.dataset.i;
+    el.querySelector("[data-k=action]").onchange = (ev) => {
+      data.items[i].action = ev.target.value;
+      const box = el.querySelector("[data-k=note]");
+      box.disabled = !data.actions[ev.target.value].note;
+      box.placeholder = box.disabled ? "No note (choose an action with a note to write one)" : "Note for the agent";
+    };
+    el.querySelector("[data-k=note]").oninput = (ev) => { data.items[i].note = ev.target.value; };
+  });
+  clearTimeout(follow);
+  if (["waiting", "posting"].includes(p.status)) follow = setTimeout(loadReview, 8000);
+}
+
+function resultList(result) {
+  const r = (result?.results || []).filter((x) => x.error);
+  return r.length ? `<ul style="margin:6px 0 0 18px">${r.map((x) => `<li>${esc(x.item)}: ${esc(x.error)}</li>`).join("")}</ul>` : "";
+}
+
+function showMsg(text, cls) { const m = document.getElementById("msg"); if (m) { m.textContent = text; m.className = `msg ${cls || ""}`; } }
+
+async function send() {
+  const items = data.items.map((it) => ({ item: it.item, action: it.action, note: it.note }));
+  const n = items.filter((x) => x.action !== "leave").length;
+  if (!n) return showMsg("Every item is set to Leave as is.", "err");
+  const empty = items.find((x) => data.actions[x.action].note && !String(x.note || "").trim());
+  if (empty) return showMsg(`${empty.item}: write a note, or choose an action without one.`, "err");
+  if (!confirm(`Send ${n} item${n === 1 ? "" : "s"} to the Form Simplicity checklist? The agent will see the notes.`)) return;
+  const btn = document.getElementById("send");
+  btn.disabled = true; showMsg("Sending…");
+  try {
+    await Auth.api(`/shirley-review/reviews/${encodeURIComponent(id)}/post`, { method: "POST", body: { items } });
+    loadReview();
+  } catch (e) { showMsg(e.message, "err"); btn.disabled = false; }
+}
+
+async function dismiss() {
+  if (!confirm("Don't put any of Shirley's notes on this file?")) return;
+  try { await Auth.api(`/shirley-review/reviews/${encodeURIComponent(id)}/dismiss`, { method: "POST", body: {} }); loadReview(); }
+  catch (e) { showMsg(e.message, "err"); }
+}
+</script>
+</body>
+</html>
