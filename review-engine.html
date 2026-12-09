@@ -537,7 +537,7 @@ th.sortable.sort-active .sort-arrow { opacity: 1; }
     <div id="tab-testimonials" class="tab-panel">
       <div class="section-header">
         <h2>Testimonials</h2>
-        <span style="font-size:.75rem;color:var(--text-muted)">Pull reviews from Google/Zillow/email, confirm the agent, approve, then export a CSV in DeltaNet's import format.</span>
+        <span style="font-size:.75rem;color:var(--text-muted)">Pull reviews from Google/Zillow/email, confirm the agent, approve, then post the approved ones straight to DeltaNet (they show on the website).</span>
       </div>
 
       <div class="filters">
@@ -551,14 +551,16 @@ th.sortable.sort-active .sort-arrow { opacity: 1; }
         <select id="testimonial-status-filter" onchange="loadTestimonials()">
           <option value="pending" selected>Pending (needs agent confirmation)</option>
           <option value="needs_match">Needs a customer match</option>
-          <option value="approved">Approved (ready to export)</option>
-          <option value="exported">Exported</option>
+          <option value="approved">Approved (ready to post)</option>
+          <option value="exported">Posted to DeltaNet</option>
           <option value="rejected">Rejected</option>
           <option value="">All</option>
         </select>
         <span id="testimonial-pull-status" style="font-size:.8rem;color:var(--text-muted)"></span>
-        <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="downloadTestimonialsCsv()">⬇ Download DeltaNet CSV</button>
+        <button class="btn btn-amber btn-sm" style="margin-left:auto" id="post-deltanet-btn" onclick="postTestimonialsToDeltanet()">⬆ Post approved to DeltaNet</button>
+        <button class="btn btn-ghost btn-sm" onclick="downloadTestimonialsCsv()" title="The old way: a file for DeltaNet's import screen">CSV instead</button>
       </div>
+      <div id="deltanet-post-result" style="display:none;margin-bottom:.75rem;font-size:.85rem;background:var(--panel, rgba(255,255,255,.04));border:1px solid var(--border, #333);border-radius:8px;padding:.6rem .8rem"></div>
       <!-- Changes below stay on this page until one of these buttons sends
            every selected row in a single request. -->
       <div class="filters" id="testimonial-batch-bar" style="margin-bottom:0.75rem;position:sticky;top:0;z-index:5;background:var(--ink);padding:.4rem 0">
@@ -1880,6 +1882,43 @@ async function runDedupCheck() {
     if (result.flagged.length) console.log("Likely-duplicate testimonials:", result.flagged);
   } catch (e) {
     status.textContent = "Error: " + e.message;
+  }
+}
+
+async function postTestimonialsToDeltanet(postAnyway) {
+  const btn = document.getElementById("post-deltanet-btn");
+  const box = document.getElementById("deltanet-post-result");
+  const esc = s => String(s ?? "").replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+  if (!postAnyway && !confirm("Post every approved testimonial to DeltaNet? They'll show on the website right away.")) return;
+  btn.disabled = true;
+  box.style.display = "";
+  box.textContent = "Checking DeltaNet for reviews already there, then posting…";
+  try {
+    const res = await fetch(`${PROXY}/review/testimonials/post-to-deltanet`, {
+      method: "POST",
+      headers: { ...Auth.headers(), "Content-Type": "application/json" },
+      body: JSON.stringify({ postAnyway: postAnyway || [] }),
+    });
+    const r = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(r.error || res.statusText);
+    if (r.message) { box.textContent = r.message; return; }
+    const dupes = r.skipped.filter(s => s.duplicateOf);
+    const list = (items, fn) => items.length ? `<ul style="margin:.3rem 0 .5rem 1.1rem">${items.map(i => `<li>${fn(i)}</li>`).join("")}</ul>` : "";
+    box.innerHTML =
+      `<b>${r.posted.length} posted</b>, ${r.skipped.length} skipped, ${r.failed.length} failed.` +
+      list(r.posted, p => `${esc(p.who)} — DeltaNet review ${esc(p.deltanetId)}${p.warning ? ` <span style="color:var(--amber,#d9a400)">(${esc(p.warning)})</span>` : ""}`) +
+      (r.skipped.length ? `<div style="margin-top:.4rem">Skipped (still approved):</div>` + list(r.skipped, s => `${esc(s.who)} — ${esc(s.reason)}`) : "") +
+      (r.failed.length ? `<div style="margin-top:.4rem;color:#e66">Failed (still approved, try again later):</div>` + list(r.failed, f => `${esc(f.who)} — ${esc(f.error)}`) : "") +
+      (dupes.length ? `<div>If any of those aren't really in DeltaNet yet, <button class="btn btn-ghost btn-sm" id="post-dupes-btn">post them anyway</button> — or reject them here.</div>` : "");
+    const again = document.getElementById("post-dupes-btn");
+    if (again) again.onclick = () => {
+      if (confirm(`Post ${dupes.length} review(s) that look already in DeltaNet?`)) postTestimonialsToDeltanet(dupes.map(d => d.id));
+    };
+    loadTestimonials();
+  } catch (e) {
+    box.textContent = "Posting failed: " + e.message;
+  } finally {
+    btn.disabled = false;
   }
 }
 
