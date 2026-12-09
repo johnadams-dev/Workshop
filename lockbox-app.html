@@ -1676,7 +1676,7 @@ function renderActivity() {
 
   document.getElementById('dash-tbody').innerHTML = rows.length ? rows.map(a => `
     <tr>
-      <td style="font-family:var(--mono);font-size:11px;color:var(--text-muted)">${a.event_at}</td>
+      <td style="font-family:var(--mono);font-size:11px;color:var(--text-muted)">${fmtET(a.event_at)}</td>
       <td><span class="chip ${a.action === 'checkout' ? 'chip-amber' : 'chip-green'}">${a.action === 'checkout' ? '↑ OUT' : '↓ IN'}</span></td>
       <td><span class="serial">${a.lockbox_serial}</span></td>
       <td><span class="chip chip-neutral">${a.association_abbr}</span></td>
@@ -1711,7 +1711,7 @@ function renderEvents() {
     }
     const noteStr = e.notes ? ` <span style="color:var(--text-dim)">· ${e.notes}</span>` : '';
     return `<tr>
-      <td style="font-family:var(--mono);font-size:11px;color:var(--text-muted)">${e.created_at}</td>
+      <td style="font-family:var(--mono);font-size:11px;color:var(--text-muted)">${fmtET(e.created_at)}</td>
       <td>${chip}</td>
       <td><span class="serial">${e.serial_number}</span></td>
       <td style="font-size:12px;color:var(--text-muted)">${detail}${noteStr}</td>
@@ -2022,7 +2022,7 @@ function submitCheckout() {
     ['Property',       address, false],
     mls ? ['MLS ID',   mls,     false] : null,
     ['From Office',    officeEl.options[officeEl.selectedIndex]?.text || '', false],
-    ['Date / Time',    new Date().toLocaleString(), false],
+    ['Date / Time',    fmtET(new Date()), false],
   ]);
   document.getElementById('co-modal').classList.add('open');
 }
@@ -2101,7 +2101,7 @@ function pickCiBox(b) {
   document.getElementById('ci-p-serial').textContent = b.serial_number;
   document.getElementById('ci-p-agent').textContent  = b.agent_name || '—';
   document.getElementById('ci-p-prop').textContent   = (b.property_address || b.location_address || '—').slice(0, 30);
-  document.getElementById('ci-p-date').textContent   = b.checkout_at || '—';
+  document.getElementById('ci-p-date').textContent   = fmtET(b.checkout_at) || '—';
   document.getElementById('ci-found').classList.add('on');
 }
 
@@ -2122,7 +2122,7 @@ function submitCheckin() {
     ['Was at',       STATE.selectedCiBox.property_address || STATE.selectedCiBox.location_address || '—', false],
     ['Returning to', sel.options[sel.selectedIndex].text, false],
     ['Condition',    condEl.options[condEl.selectedIndex].text, false],
-    ['Date / Time',  new Date().toLocaleString(), false],
+    ['Date / Time',  fmtET(new Date()), false],
   ]);
   document.getElementById('ci-modal').classList.add('open');
 }
@@ -2292,7 +2292,7 @@ function renderInventory(boxes) {
                 onclick='editInvMlsId(${JSON.stringify(b).replace(/'/g,"&#39;")})'>✏</button>`
             : ''}
         </td>
-        <td style="font-family:var(--mono);font-size:11px;color:var(--text-muted)">${b.checkout_at || '—'}</td>
+        <td style="font-family:var(--mono);font-size:11px;color:var(--text-muted)">${fmtET(b.checkout_at) || '—'}</td>
         <td style="white-space:nowrap">
           ${b.status === 'checked_out' && ['manager', 'staff'].includes(STATE.userRole)
             ? `<button class="tbl-link" onclick='pickCiBox(${JSON.stringify(b).replace(/'/g,"&#39;")});switchPage("checkin")'>Check In</button> `
@@ -2414,7 +2414,7 @@ function exportCSV() {
       b.agent_name || '',
       b.property_address || b.location_address || (b.status !== 'checked_out' ? (b.office_name || b.assigned_office_name) : '') || '',
       b.mls_id || '',
-      b.checkout_at || ''
+      fmtET(b.checkout_at)
     ];
   });
   const csv = [h, ...rows].map(r => r.map(v => `"${v}"`).join(',')).join('\n');
@@ -2535,6 +2535,16 @@ function toast(msg, type) {
   el.classList.add('on');
   clearTimeout(_toastTimer);
   _toastTimer = setTimeout(() => el.classList.remove('on'), 3200);
+}
+
+// Times in Eastern, without seconds: "12/9/2026 10:30 AM" (John Adams, 2026-12-09).
+// The server sends timestamps as they're stored, which read as UTC ("server time").
+function fmtET(v) {
+  if (!v) return '';
+  const d = v instanceof Date ? v : new Date(v);
+  if (isNaN(d)) return String(v);
+  return d.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'numeric', day: 'numeric',
+    year: 'numeric', hour: 'numeric', minute: '2-digit' }).replace(',', '');
 }
 
 function esc(s) { return (s || '').replace(/'/g, "\\'"); }
