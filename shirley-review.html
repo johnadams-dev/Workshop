@@ -50,6 +50,10 @@ table.list tr.click:hover{background:#F8FAFC}
 select,textarea{font-family:inherit;font-size:14px;border:1px solid var(--border);border-radius:8px;padding:7px 9px;background:#fff;color:var(--text)}
 textarea{width:100%;min-height:54px;margin-top:8px;resize:vertical}
 textarea:disabled{background:var(--bg);color:var(--muted)}
+.filters{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.filters label{font-size:12px;color:var(--muted)}
+.filters select{display:block;margin-top:2px;min-width:190px;max-width:100%}
+.filters .btn{padding:7px 12px;font-size:13px;align-self:flex-end}
 .bar{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--border);padding:12px 16px;display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin:0 -16px}
 .btn{border:none;border-radius:8px;padding:11px 18px;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit}
 .btn-primary{background:var(--navy);color:#fff}
@@ -106,18 +110,56 @@ function denied(e) {
 }
 
 // ── All reviews ──
+// Office and agent filters; kept for this tab so they're still set on the way back from a review
+const NO_OFFICE = "-", PAGE = 100;
+let reviews = [], shown = PAGE, filter = { office: "", agent: "" };
+try { filter = { ...filter, ...JSON.parse(sessionStorage.getItem("shirley_review_filter") || "{}") }; } catch { /* start unfiltered */ }
+
 async function loadList() {
-  let r;
-  try { r = await Auth.api("/shirley-review/reviews"); } catch (e) { return denied(e); }
-  const rows = (r.reviews || []).map((x) => {
+  try { reviews = (await Auth.api("/shirley-review/reviews")).reviews || []; } catch (e) { return denied(e); }
+  main.innerHTML = `<div class="card"><h2>Shirley's reviews</h2><p class="sub" style="margin-bottom:10px">Open a reviewed file to check Shirley's notes and send them to its Form Simplicity checklist.</p>
+    <div class="filters">
+      <label>Office<select id="f-office" onchange="setFilter('office', this.value)"></select></label>
+      <label>Agent<select id="f-agent" onchange="setFilter('agent', this.value)"></select></label>
+      <button class="btn btn-secondary" id="f-clear" onclick="clearFilter()">Clear</button>
+    </div>
+    <div id="list"></div></div>`;
+  renderList();
+}
+
+const officeOf = (x) => x.office || NO_OFFICE;
+function setFilter(k, v) { filter[k] = v; shown = PAGE; renderList(); }
+function clearFilter() { filter = { office: "", agent: "" }; shown = PAGE; renderList(); }
+function showMore() { shown += PAGE; renderList(); }
+
+function renderList() {
+  const offices = [...new Set(reviews.map(officeOf))].filter((o) => o !== NO_OFFICE).sort().map((o) => [o, o]);
+  if (reviews.some((x) => !x.office)) offices.push([NO_OFFICE, "Office not found"]);
+  if (!offices.some(([v]) => v === filter.office)) filter.office = "";
+  // Only the chosen office's agents
+  const agents = [...new Map(reviews.filter((x) => !filter.office || officeOf(x) === filter.office)
+    .map((x) => [x.agent_key, x.agent_label]))].sort((a, b) => a[1].localeCompare(b[1]));
+  if (!agents.some(([v]) => v === filter.agent)) filter.agent = "";
+  sessionStorage.setItem("shirley_review_filter", JSON.stringify(filter));
+  const fill = (elId, all, opts, sel) => { document.getElementById(elId).innerHTML = [["", all], ...opts].map(([v, t]) => `<option value="${esc(v)}" ${v === sel ? "selected" : ""}>${esc(t)}</option>`).join(""); };
+  fill("f-office", "All offices", offices, filter.office);
+  fill("f-agent", "All agents", agents, filter.agent);
+  const on = !!(filter.office || filter.agent);
+  document.getElementById("f-clear").style.display = on ? "" : "none";
+
+  const list = reviews.filter((x) => (!filter.office || officeOf(x) === filter.office) && (!filter.agent || x.agent_key === filter.agent));
+  const rows = list.slice(0, shown).map((x) => {
     const state = x.post_status ? `<span class="pill ${esc(x.post_status)}">${esc(POST_LABEL[x.post_status] || x.post_status)}</span>`
       : x.status === "reviewed" ? `<span class="pill todo">Ready for you</span>` : `<span class="pill">${esc(x.status)}</span>`;
     const click = x.status === "reviewed" ? `class="click" onclick="location.href='?id=${x.id}'"` : "";
-    return `<tr ${click}><td>${esc(when(x.received_at))}</td><td><b>${esc(x.transaction)}</b><div class="row-meta">${esc(x.review_type)} · ${esc(x.agent_name)}</div></td>
+    return `<tr ${click}><td>${esc(when(x.received_at))}</td><td><b>${esc(x.transaction)}</b><div class="row-meta">${esc(x.review_type)} · ${esc(x.agent_name)}${x.office ? ` · ${esc(x.office)}` : ""}</div></td>
       <td>${x.status === "reviewed" ? `${x.finding_count || 0} note${x.finding_count == 1 ? "" : "s"}` : esc((x.error || "").slice(0, 80))}</td><td>${state}</td></tr>`;
   }).join("");
-  main.innerHTML = `<div class="card"><h2>Shirley's reviews</h2><p class="sub" style="margin-bottom:10px">Open a reviewed file to check Shirley's notes and send them to its Form Simplicity checklist.</p>
-    ${rows ? `<table class="list"><tr><th>Submitted</th><th>File</th><th>Shirley</th><th></th></tr>${rows}</table>` : `<div class="empty">No reviews yet.</div>`}</div>`;
+  document.getElementById("list").innerHTML = rows
+    ? `<p class="sub">${list.length} review${list.length === 1 ? "" : "s"}${list.length > shown ? `, newest ${shown} shown` : ""}</p>
+      <table class="list"><tr><th>Submitted</th><th>File</th><th>Shirley</th><th></th></tr>${rows}</table>
+      ${list.length > shown ? `<div style="text-align:center;margin-top:12px"><button class="btn btn-secondary" onclick="showMore()">Show more</button></div>` : ""}`
+    : `<div class="empty">${on ? "No reviews match." : "No reviews yet."}</div>`;
 }
 
 // ── One review ──
