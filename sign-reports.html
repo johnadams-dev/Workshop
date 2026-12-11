@@ -67,6 +67,8 @@ th{text-align:left;font-size:11px;font-weight:700;color:var(--muted);text-transf
 td{padding:6px 8px;border-bottom:1px solid #F0F2F5;vertical-align:top}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 tr.total td{font-weight:700;border-top:1px solid var(--border)}
+th.sortable{cursor:pointer;user-select:none}
+th.sortable:hover{color:var(--text)}
 .tag{display:inline-block;font-size:10.5px;font-weight:800;border-radius:6px;padding:1px 7px;text-transform:uppercase}
 .tag.install{background:#ECFDF3;color:var(--install)} .tag.remove{background:#FEF2F2;color:var(--remove)} .tag.repair{background:#FFF7E8;color:var(--repair)}
 .muted{color:var(--muted)}
@@ -74,9 +76,12 @@ tr.total td{font-weight:700;border-top:1px solid var(--border)}
 /* Signs by office (the lockbox-style inventory). Status colors: dataviz status palette, always with a label. */
 :root{--st-active:#0ca30c;--st-contract:#8a94a6;--st-off:#d03b3b;--st-none:#fab219}
 .bars{display:flex;flex-direction:column;gap:8px;margin:6px 0 10px}
-.bar-row{display:grid;grid-template-columns:150px 1fr 48px;gap:10px;align-items:center;font-size:13px}
+.bar-row{display:grid;grid-template-columns:150px 1fr 90px;gap:10px;align-items:center;font-size:13px}
 .bar-row .name{color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar-row .tot{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.bar-row .lostdot{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-size:11px;color:#E24B4A;cursor:pointer;white-space:nowrap}
+.bar-row .lostdot i{width:9px;height:9px;border-radius:50%;background:#E24B4A;display:inline-block}
+.legend i.round{border-radius:50%}
 .bar{display:flex;gap:2px;height:18px}
 .seg{height:100%;cursor:pointer;min-width:3px}
 .seg:first-child{border-radius:4px 0 0 4px}.seg:last-child{border-radius:0 4px 4px 0}.seg:only-child{border-radius:4px}
@@ -137,7 +142,7 @@ a{color:var(--blue)}
 <script>
 const TYPES = { install: 'Install', remove: 'Remove', repair: 'Repair' };
 const TABLES = {};   // id -> { columns: [[header, fn]], rows }
-let DATA = null;
+let DATA = null, MGR = false;
 
 Auth.ready({ tool: 'Sign Manager — Reports', button: document.getElementById('g-signin-btn') }).then(async () => {
   document.getElementById('auth-gate').style.display = 'none';
@@ -149,23 +154,62 @@ Auth.ready({ tool: 'Sign Manager — Reports', button: document.getElementById('
 async function load() {
   const out = document.getElementById('out');
   out.innerHTML = '<div class="loading">Loading…</div>';
+  // Office coordinators see Signs by office only (the morning email links here; 2026-12-11);
+  // the rest of the reports, and marking signs missing, are for managers and admins.
+  let invErr = null;
   try {
     [DATA, INV.signs] = await Promise.all([
-      Auth.api(`/signs/reports?months=${document.getElementById('months').value}&aging_days=${document.getElementById('aging').value}`),
-      Auth.api('/signs/inventory').then(r => r.signs).catch(() => null),
+      Auth.api(`/signs/reports?months=${document.getElementById('months').value}&aging_days=${document.getElementById('aging').value}`)
+        .catch(e => { if (e.status === 403) return null; throw e; }),
+      Auth.api('/signs/inventory').then(r => r.signs).catch(e => { invErr = e; return null; }),
     ]);
   } catch (e) {
-    out.innerHTML = `<div class="err">${e.status === 403 ? 'Sign reports are for managers and admins.' : esc(e.message)}</div>`;
+    out.innerHTML = `<div class="err">${esc(e.message)}</div>`;
     return;
+  }
+  MGR = !!DATA;
+  document.querySelector('.controls').style.display = MGR ? '' : 'none';
+  if (!MGR) {
+    if (!INV.signs) { out.innerHTML = `<div class="err">${invErr && invErr.status === 403 ? 'Sign reports are for office staff.' : esc(invErr ? invErr.message : 'Could not load the signs.')}</div>`; return; }
+    out.innerHTML = '<p class="section-sub" style="margin:0 0 12px">The full sign reports are for managers. Here is every sign up now by office.</p><section id="inv-section"></section>';
+    return drawInventory();
   }
   out.innerHTML = render(DATA);
   drawInventory();
 }
 
-/* A table that can download itself. columns: [[header, row => text, { num, html }]] */
+/* A table that can download itself and sorts by clicking a header, like the Lockbox
+   Manager's inventory (2026-12-11). columns: [[header, row => text, { num, html, sort }]];
+   sort: row => the value to sort by, when the text isn't (dates, durations). */
+const SORTS = {};   // table id -> { i: column, dir: 1 | -1 }
+function sortRows(rows, columns, st) {
+  if (!st) return rows;
+  const [, fn, o = {}] = columns[st.i] || [];
+  if (!fn) return rows;
+  const key = r => { const v = o.sort ? o.sort(r) : fn(r); return v === '' || v == null ? null : v; };
+  return [...rows].sort((a, b) => {
+    const x = key(a), y = key(b);
+    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;   // blanks last
+    const nx = Number(x), ny = Number(y);
+    const c = !isNaN(nx) && !isNaN(ny) ? nx - ny : String(x).localeCompare(String(y), undefined, { numeric: true, sensitivity: 'base' });
+    return c * st.dir;
+  });
+}
+function sortBy(id, i) {
+  const st = SORTS[id];
+  SORTS[id] = st && st.i === i ? { i, dir: -st.dir } : { i, dir: 1 };
+  if (id === 'inventory') return drawInventory();
+  document.getElementById('out').innerHTML = render(DATA);
+  drawInventory();
+}
 function table(id, title, rows, columns, { sub = '', totals = null, empty = 'Nothing to show.' } = {}) {
+  rows = sortRows(rows, columns, SORTS[id]);
   TABLES[id] = { title, rows, columns };
-  const head = columns.map(([h, , o = {}]) => `<th class="${o.num ? 'num' : ''}">${esc(h)}</th>`).join('');
+  const head = columns.map(([h, , o = {}], i) => {
+    if (!h) return '<th></th>';
+    const st = SORTS[id] && SORTS[id].i === i ? SORTS[id].dir : 0;
+    return `<th class="${o.num ? 'num' : ''} sortable" onclick="sortBy('${id}', ${i})" title="Sort">${esc(h)}${st ? (st > 0 ? ' ▲' : ' ▼') : ''}</th>`;
+  }).join('');
   const body = rows.map(r => `<tr>${columns.map(([, fn, o = {}]) => `<td class="${o.num ? 'num' : ''}">${o.html ? o.html(r) : esc(fmt(fn(r)))}</td>`).join('')}</tr>`).join('');
   const total = totals ? `<tr class="total">${columns.map(([, , o = {}], i) => `<td class="${o.num ? 'num' : ''}">${esc(fmt(totals[i] ?? ''))}</td>`).join('')}</tr>` : '';
   return `<div class="panel"><div class="panel-head"><span class="panel-title">${esc(title)}</span>
@@ -189,7 +233,7 @@ function render(d) {
   const reqCols = [
     ['Type', r => TYPES[r.request_type], { html: r => `<span class="tag ${r.request_type}">${TYPES[r.request_type]}</span>` }],
     ['Address', r => [r.address, r.city].filter(Boolean).join(', '), { html: r => listingLink(r.transaction_id, [r.address, r.city].filter(Boolean).join(', ')) }],
-    ['Office', r => r.office_name], ['Requested', r => day(r.requested_at)], ['By', r => r.requested_by_name || r.requested_by],
+    ['Office', r => r.office_name], ['Requested', r => day(r.requested_at), { sort: r => r.requested_at }], ['By', r => r.requested_by_name || r.requested_by],
     ['Days waiting', r => daysSince(r.requested_at), { num: true }], ['Planned', r => r.planned_day],
     ["Can't complete", r => r.cannot_complete_reason],
   ];
@@ -213,6 +257,7 @@ function render(d) {
     ${tile(d.stale.length, 'On listings no longer active', true)}
     ${tile(d.aging.length, `Requests waiting over ${d.params.aging_days} days`, true)}
     ${tile(d.problems.flagged.length, "Marked can't complete", true)}
+    ${tile(d.lost.length, `Missing signs, last ${d.params.months} months`, true)}
   </div>
   ${inv.from_history ? `<p class="section-sub" style="margin:-6px 0 14px">${inv.from_history.toLocaleString()} of the signs out were worked out from the old Google Sheet${inv.without_listing ? `; ${inv.without_listing} of those couldn't be tied to a Daily Desk listing` : ''}.${unknownOwner ? ` ${unknownOwner.toLocaleString()} don't say whose sign they are (the old sheet only noted agents' own signs), so they aren't in the company or agent counts.` : ''}</p>` : ''}
 
@@ -234,11 +279,12 @@ function render(d) {
     ${table('stale', 'Signs to bring in', d.stale, [
       ['Address', r => [r.address, r.city].filter(Boolean).join(', '), { html: r => listingLink(r.transaction_id, [r.address, r.city].filter(Boolean).join(', ')) }],
       ['Office', r => r.office_name], ['Agent', r => r.agent_name], ['Listing', r => r.listing_status_label],
-      ['Since', r => r.changed_on ? day(r.changed_on) : ''], ['Days', r => r.days_since_change, { num: true }],
+      ['Since', r => r.changed_on ? day(r.changed_on) : '', { sort: r => r.changed_on }], ['Days', r => r.days_since_change, { num: true }],
       ['Sign', r => r.sign_type], ['Whose', r => r.ownership === 'agent' ? "Agent's" : r.ownership === 'company' ? 'Company' : ''],
       ['Remove request', r => r.remove_request_id ? (r.remove_request_status === 'cannot_complete' ? "Open — can't complete" : `Open since ${day(r.remove_requested_at)}`) : 'None',
         { html: r => r.remove_request_id ? esc(r.remove_request_status === 'cannot_complete' ? "Open — can't complete" : `Open since ${day(r.remove_requested_at)}`)
                                          : `<a href="./sign-manager.html?type=remove&transactionId=${encodeURIComponent(r.transaction_id)}">Ask for removal →</a>` }],
+      ['', () => '', { html: r => lostButton(r) }],
     ], { empty: 'No signs on inactive listings. 🎉' })}
   </section>
 
@@ -253,10 +299,10 @@ function render(d) {
     <div class="cols">
       ${table('turn-type', 'By request type', d.turnaround.byType, [
         ['Type', r => TYPES[r.request_type]], ['Done', r => r.n, { num: true }],
-        ['Average', r => dur(r.avg_hours), { num: true }], ['Median', r => dur(r.median_hours), { num: true }]])}
+        ['Average', r => dur(r.avg_hours), { num: true, sort: r => r.avg_hours }], ['Median', r => dur(r.median_hours), { num: true, sort: r => r.median_hours }]])}
       ${table('turn-office', 'Average by office', turnOffice, [
         ['Office', r => r.office],
-        ...Object.keys(TYPES).map(t => [TYPES[t], r => r[t] == null ? '' : `${dur(r[t])} (${r[t + '_n']})`, { num: true }])],
+        ...Object.keys(TYPES).map(t => [TYPES[t], r => r[t] == null ? '' : `${dur(r[t])} (${r[t + '_n']})`, { num: true, sort: r => r[t] }])],
         { sub: 'Number of jobs in brackets.' })}
     </div>
   </section>
@@ -264,7 +310,7 @@ function render(d) {
   <section>
     <div class="section-title">Volume</div>
     <div class="section-sub">Requests made over the last ${d.params.months} months, cancelled ones left out.</div>
-    ${table('vol-month', 'By month', d.volume.byMonth, volCols('Month').map((c, i) => i === 0 ? ['Month', r => monthName(r.month)] : c), { totals: volTotals(d.volume.byMonth) })}
+    ${table('vol-month', 'By month', d.volume.byMonth, volCols('Month').map((c, i) => i === 0 ? ['Month', r => monthName(r.month), { sort: r => r.month }] : c), { totals: volTotals(d.volume.byMonth) })}
     <div class="cols" style="margin-top:12px">
       ${table('vol-office', 'By office', d.volume.byOffice, volCols('Office'), { totals: volTotals(d.volume.byOffice) })}
       ${table('vol-coord', 'By coordinator', d.volume.byCoordinator, volCols('Requested by'), { totals: volTotals(d.volume.byCoordinator) })}
@@ -278,7 +324,7 @@ function render(d) {
     ${table('notes', 'Missing or damaged signs in field notes', d.problems.notes, [
       ['Type', r => TYPES[r.request_type], { html: r => `<span class="tag ${r.request_type}">${TYPES[r.request_type]}</span>` }],
       ['Address', r => [r.address, r.city].filter(Boolean).join(', '), { html: r => listingLink(r.transaction_id, [r.address, r.city].filter(Boolean).join(', ')) }],
-      ['Office', r => r.office_name], ['Done', r => day(r.completed_at)], ['Field notes', r => r.completion_notes]],
+      ['Office', r => r.office_name], ['Done', r => day(r.completed_at), { sort: r => r.completed_at }], ['Field notes', r => r.completion_notes]],
       { sub: `Notes mentioning missing, damaged, broken, stolen or knocked-down signs in the last ${d.params.months} months.`, empty: 'None.' })}
   </section>`;
 }
@@ -292,28 +338,35 @@ const GROUPS = [
   { key: 'under_contract', label: 'Under contract', color: 'var(--st-contract)' },
   { key: 'off_market', label: 'Off market — bring it in', color: 'var(--st-off)' },
   { key: 'no_listing', label: 'No listing on file', color: 'var(--st-none)' },
+  { key: 'lost', label: 'Missing', color: '#E24B4A', dot: true },
 ];
 const INV = { signs: null, office: '', group: '', q: '' };
+// Missing signs (marked within the report's months) sit in the same list with a red
+// "Missing" chip and a red dot on their office's bar, as the Lockbox Manager shows Missing boxes.
+const lostRows = () => (DATA && DATA.lost || []).map(r => ({ ...r, group: 'lost', listing_status_label: 'Missing', days_up: null }));
 function drawInventory() {
   const el = document.getElementById('inv-section');
   if (!el) return;
   if (!INV.signs) { el.innerHTML = '<div class="section-title">Signs by office</div><div class="err">The sign inventory could not be loaded.</div>'; return; }
-  const offices = [...new Set(INV.signs.map(s => s.office_name))];
+  const lost = lostRows();
+  const offices = [...new Set([...INV.signs, ...lost].map(s => s.office_name))];
   const by = {};
-  for (const s of INV.signs) { by[s.office_name] = by[s.office_name] || { total: 0 }; by[s.office_name][s.group] = (by[s.office_name][s.group] || 0) + 1; by[s.office_name].total++; }
+  for (const s of INV.signs) { by[s.office_name] = by[s.office_name] || { total: 0, lost: 0 }; by[s.office_name][s.group] = (by[s.office_name][s.group] || 0) + 1; by[s.office_name].total++; }
+  for (const s of lost) { by[s.office_name] = by[s.office_name] || { total: 0, lost: 0 }; by[s.office_name].lost++; }
   offices.sort((a, b) => by[b].total - by[a].total);
   const max = Math.max(1, ...offices.map(o => by[o].total));
-  const present = GROUPS.filter(g => INV.signs.some(s => s.group === g.key));
+  const present = GROUPS.filter(g => g.key === 'lost' ? lost.length : INV.signs.some(s => s.group === g.key));
   el.innerHTML = `
     <div class="section-title">Signs by office</div>
-    <div class="section-sub">Every sign up now and its listing's status. Click a bar or a legend entry to filter the list below.</div>
+    <div class="section-sub">Every sign up now and its listing's status, plus signs marked missing in the last ${DATA ? DATA.params.months : 12} months (red dot). Click a bar, a dot or a legend entry to filter the list below.</div>
+    ${DATA && !DATA.lostReady ? '<div class="err" style="margin-bottom:8px">Marking signs missing needs a database change first (migrations/add_sign_lost.sql).</div>' : ''}
     <div class="panel">
-      <div class="legend">${present.map(g => `<span class="${INV.group && INV.group !== g.key ? 'off' : ''}" data-group="${g.key}"><i style="background:${g.color}"></i>${g.label}</span>`).join('')}</div>
+      <div class="legend">${present.map(g => `<span class="${INV.group && INV.group !== g.key ? 'off' : ''}" data-group="${g.key}"><i class="${g.dot ? 'round' : ''}" style="background:${g.color}"></i>${g.key === 'lost' ? 'Missing signs' : g.label}</span>`).join('')}</div>
       <div class="bars">${offices.map(o => `<div class="bar-row">
           <span class="name" title="${esc(o)}">${esc(o)}</span>
-          <div class="bar" style="width:${(by[o].total / max * 100).toFixed(1)}%">${GROUPS.filter(g => by[o][g.key]).map(g =>
+          <div class="bar" style="width:${(by[o].total / max * 100).toFixed(1)}%">${GROUPS.filter(g => !g.dot && by[o][g.key]).map(g =>
             `<div class="seg" style="flex:${by[o][g.key]};background:${g.color}" data-office="${esc(o)}" data-group="${g.key}" data-tip="${esc(o)} · ${g.label}: ${by[o][g.key]}"></div>`).join('')}</div>
-          <span class="tot">${by[o].total}</span></div>`).join('')}</div>
+          <span class="tot">${by[o].total}${by[o].lost ? `<span class="lostdot" data-office="${esc(o)}" title="${by[o].lost} missing"><i></i>${by[o].lost}</span>` : ''}</span></div>`).join('')}</div>
     </div>
     <div id="inv-list"></div>`;
   const tip = document.getElementById('inv-tip');
@@ -323,16 +376,18 @@ function drawInventory() {
     seg.onclick = () => { tip.style.display = 'none'; const same = INV.office === seg.dataset.office && INV.group === seg.dataset.group;
       INV.office = same ? '' : seg.dataset.office; INV.group = same ? '' : seg.dataset.group; drawInventory(); };
   });
+  el.querySelectorAll('.lostdot').forEach(d => d.onclick = () => { const same = INV.office === d.dataset.office && INV.group === 'lost';
+    INV.office = same ? '' : d.dataset.office; INV.group = same ? '' : 'lost'; drawInventory(); });
   el.querySelectorAll('.legend span').forEach(sp => sp.onclick = () => { INV.group = INV.group === sp.dataset.group ? '' : sp.dataset.group; drawInventory(); });
   drawInventoryList(offices);
 }
 function drawInventoryList(offices) {
   const q = INV.q.trim().toLowerCase();
-  const rows = INV.signs.filter(s => (!INV.office || s.office_name === INV.office) && (!INV.group || s.group === INV.group)
+  const rows = [...INV.signs, ...lostRows()].filter(s => (!INV.office || s.office_name === INV.office) && (!INV.group || s.group === INV.group)
     && (!q || [s.address, s.city, s.agent_name, s.sign_type].join(' ').toLowerCase().includes(q)))
     // What needs doing first: off market with no removal asked for, then the rest of off market, no listing, under contract, active
     .sort((a, b) => {
-      const rank = s => s.group === 'off_market' ? (s.remove_request_id ? 1 : 0) : s.group === 'no_listing' ? 2 : s.group === 'under_contract' ? 3 : 4;
+      const rank = s => s.group === 'off_market' ? (s.remove_request_id ? 1 : 0) : s.group === 'no_listing' ? 2 : s.group === 'under_contract' ? 3 : s.group === 'lost' ? 5 : 4;
       return rank(a) - rank(b) || String(a.office_name).localeCompare(b.office_name) || (b.days_up || 0) - (a.days_up || 0);
     });
   const off = rows.filter(s => s.group === 'off_market');
@@ -348,15 +403,18 @@ function drawInventoryList(offices) {
       ${INV.office || INV.group || INV.q ? '<button class="btn" id="inv-clear">Clear</button>' : ''}
     </div>
     ${off.length ? `<div class="recall"><b>⚠ Removal needed:</b> ${off.length} sign${off.length === 1 ? '' : 's'} on off-market listings${offNoRequest ? ` — ${offNoRequest} with no removal asked for yet` : ', all with a removal already asked for'}.</div>` : ''}
-    ${table('inventory', `Signs up (${rows.length.toLocaleString()})`, rows, [
+    ${table('inventory', INV.group === 'lost' ? `Missing signs (${rows.length.toLocaleString()})` : `Signs (${rows.length.toLocaleString()})`, rows, [
       ['Listing', r => r.listing_status_label, { html: r => `<span class="gtag"><i style="background:${g(r.group).color}"></i>${esc(r.listing_status_label)}</span>` }],
       ['Address', r => [r.address, r.city].filter(Boolean).join(', '), { html: r => listingLink(r.transaction_id, [r.address, r.city].filter(Boolean).join(', ')) }],
       ['Office', r => r.office_name], ['Agent', r => r.agent_name], ['Sign', r => r.sign_type],
       ['Riders', r => (r.riders || []).join(', ')], ['Whose', r => r.ownership === 'agent' ? "Agent's" : r.ownership === 'company' ? 'Company' : ''],
-      ['Up since', r => r.installed_at ? day(r.installed_at) : (r.source === 'import' ? 'From the old sheet' : '')], ['Days up', r => r.days_up, { num: true }],
+      ['Up since', r => r.installed_at ? day(r.installed_at) : (r.source === 'import' ? 'From the old sheet' : ''), { sort: r => r.installed_at }], ['Days up', r => r.days_up, { num: true }],
       ['Removal', r => r.group !== 'off_market' ? '' : r.remove_request_id ? 'Asked for' : 'Not asked for',
         { html: r => r.group !== 'off_market' ? '' : r.remove_request_id ? (r.remove_request_status === 'cannot_complete' ? 'Asked — can\'t complete' : 'Asked for')
           : (r.transaction_id ? `<a href="./sign-manager.html?type=remove&transactionId=${encodeURIComponent(r.transaction_id)}">Ask for removal</a>` : 'Not asked for') }],
+      ['Missing since', r => r.lost_at ? [day(r.lost_at), r.lost_note].filter(Boolean).join(' — ') : '', { sort: r => r.lost_at,
+          html: r => r.lost_at ? `${esc(day(r.lost_at))}${r.lost_note ? `<div class="section-sub" style="margin:0">${esc(r.lost_note)}</div>` : ''}` : '' }],
+      ['', () => '', { html: r => r.group === 'lost' ? recoverButton(r) : lostButton(r) }],
     ], { empty: 'No signs match.' })}`;
   document.getElementById('inv-office').onchange = e => { INV.office = e.target.value; drawInventory(); };
   document.getElementById('inv-group').onchange = e => { INV.group = e.target.value; drawInventory(); };
@@ -364,6 +422,33 @@ function drawInventoryList(offices) {
   if (clear) clear.onclick = () => { INV.office = ''; INV.group = ''; INV.q = ''; drawInventory(); };
   const qi = document.getElementById('inv-q');
   qi.oninput = () => { INV.q = qi.value; const pos = qi.selectionStart; drawInventoryList(offices); const n = document.getElementById('inv-q'); n.focus(); n.setSelectionRange(pos, pos); };
+}
+
+/* ── Missing signs (2026-12-11; stored as lost_* on sign_placements): instead of asking
+   for a removal, a manager marks a sign missing. It stops counting as up and is listed in
+   Signs by office with a red "Missing" chip; ✓ Recover takes it back, as with the Lockbox
+   Manager's Missing boxes. ── */
+function lostButton(r) {
+  return MGR && r.placement_id ? `<button class="btn btn-sm" onclick="markLost(${r.placement_id}, '${esc(String(r.address || '').replace(/'/g, ''))}')">Mark missing</button>` : '';
+}
+function recoverButton(r) {
+  return !MGR ? '' : `<button class="btn btn-sm" style="color:#1D9E75" onclick="markFound(${r.placement_id}, '${esc(String(r.address || '').replace(/'/g, ''))}')">✓ Recover</button>`;
+}
+async function markLost(id, address) {
+  const note = prompt(`Mark the sign at ${address || 'this listing'} as missing?
+
+It will no longer count as up, and any open removal for the listing is cancelled. Add a note if you like (e.g. stolen, gone when the installer went):`, '');
+  if (note === null) return;
+  try {
+    const r = await Auth.api(`/signs/placements/${id}/lost`, { method: 'POST', body: { note } });
+    await load();
+    if (r.cancelledRequests && r.cancelledRequests.length) alert(`Marked missing. The open ${r.cancelledRequests.length === 1 ? 'request' : 'requests'} for that listing ${r.cancelledRequests.length === 1 ? 'was' : 'were'} cancelled.`);
+  } catch (e) { alert(e.message); }
+}
+async function markFound(id, address) {
+  if (!confirm(`Mark the sign at ${address || 'this listing'} as recovered?\n\nThis removes it from the missing list and counts it as up again.`)) return;
+  try { await Auth.api(`/signs/placements/${id}/found`, { method: 'POST' }); await load(); }
+  catch (e) { alert(e.message); }
 }
 
 /* ── CSV ── */

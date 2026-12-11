@@ -132,8 +132,13 @@ function calcCommission(salePrice, rate, type) {
   if (!salePrice) return null;
   return Math.round(Number(salePrice) * (Number(rate) / 100) * 100) / 100;
 }
+// commission_type: percent, fixed, or percent_fixed_coop (2026-12-11) -- a % Total
+// with a $ Buy Side, e.g. 6% with a $2,000 co-broke. The Total is a % unless fixed;
+// the Buy Side is a % only when the type is percent.
+const totalType = (type) => (type === 'fixed' ? 'fixed' : 'percent');
+const buyType = (type) => (!type || type === 'percent' ? 'percent' : 'fixed');
 function calcCoopCommission(salePrice, rate, type) {
-  return calcCommission(salePrice, rate, type);
+  return calcCommission(salePrice, rate, buyType(type));
 }
 function commissionDisplay(rate, type) {
   if (rate == null) return '';
@@ -271,13 +276,18 @@ function render({ transaction: t, mls_number, listing_agent, co_listing_agent, b
   // whenever the total rate is unknown (e.g. a pure buyer-side/cooperating
   // deal, where we never track the full listing-side rate) so it's clearly
   // distinguished from "we know it and it's zero."
-  const listRateOnly = (t.commission_rate != null && t.cooperating_commission != null)
+  const mixedComm = t.commission_type === 'percent_fixed_coop';
+  const listRateOnly = (!mixedComm && t.commission_rate != null && t.cooperating_commission != null)
     ? Math.round((Number(t.commission_rate) - Number(t.cooperating_commission)) * 1e6) / 1e6 : null;
-  const listingSideComm = listRateOnly != null ? calcCommission(salePrice, listRateOnly, t.commission_type) : null;
+  // % + $: the Total's dollars less the $ Buy Side
+  const totalDollarsMixed = mixedComm ? calcCommission(salePrice, t.commission_rate, 'percent') : null;
+  const listingSideComm = mixedComm
+    ? (totalDollarsMixed != null && coopComm != null ? Math.round((totalDollarsMixed - coopComm) * 100) / 100 : null)
+    : listRateOnly != null ? calcCommission(salePrice, listRateOnly, t.commission_type) : null;
   // The total shown is the two sides added together, so the form adds up.
   const totalComm = (listingSideComm != null && coopComm != null)
     ? Math.round((listingSideComm + coopComm) * 100) / 100
-    : calcCommission(salePrice, t.commission_rate, t.commission_type);
+    : calcCommission(salePrice, t.commission_rate, totalType(t.commission_type));
 
   // Concessions made at closing -- a flat dollar deduction from one side's
   // split, entered via the closing modal (transaction_commission_
@@ -330,8 +340,8 @@ function render({ transaction: t, mls_number, listing_agent, co_listing_agent, b
   let commissionAmount = null;
   if (t.represents_seller && listingSideCommAdj != null) commissionAmount = (commissionAmount || 0) + listingSideCommAdj;
   if (t.represents_buyer && coopCommAdj != null)         commissionAmount = (commissionAmount || 0) + coopCommAdj;
-  const sideRate = (v) => commissionDisplay(v, t.commission_type);
-  const listRate = (t.commission_rate != null && t.cooperating_commission != null)
+  const sideRate = (v) => commissionDisplay(v, buyType(t.commission_type));
+  const listRate = mixedComm ? '' : (t.commission_rate != null && t.cooperating_commission != null)
     ? commissionDisplay(Math.round((Number(t.commission_rate) - Number(t.cooperating_commission)) * 10000) / 10000, t.commission_type) : '';
   const sideCell = (rate, amt, ours) => [rate, amt != null ? fmtMoney(amt) : null].filter(Boolean).join(' — ')
     + (amt != null || rate ? ` <span style="font-size:8pt;color:#555;">(${ours ? 'Adams, Cameron &amp; Co.' : 'other brokerage'})</span>` : '');
@@ -396,7 +406,7 @@ function render({ transaction: t, mls_number, listing_agent, co_listing_agent, b
 
     <table>
       <tr><td class="label">Property Address</td><td class="val" colspan="3">${fullAddress(t.property_address, t.city, t.state, t.zip)}</td></tr>
-      ${row2('Sale Price', fmtMoney(salePrice), 'Total Commission', [commissionDisplay(t.commission_rate, t.commission_type), totalComm != null ? fmtMoney(totalComm) : null].filter(Boolean).join(' — '))}
+      ${row2('Sale Price', fmtMoney(salePrice), 'Total Commission', [commissionDisplay(t.commission_rate, totalType(t.commission_type)), totalComm != null ? fmtMoney(totalComm) : null].filter(Boolean).join(' — '))}
       <tr><td class="label">Commission Amount</td><td class="val" colspan="3"><b>${fmtMoney(commissionAmount)}</b> <span style="font-size:8pt;color:#555;">received by Adams, Cameron &amp; Co., not including NSC${(sellerAdjTotal && t.represents_seller) || (buyerAdjTotal && t.represents_buyer) ? ', after concessions' : ''}</span></td></tr>
       ${row2('List Side Commission', sideCell(listRate, listingSideComm, t.represents_seller), 'Buy Side Commission', sideCell(sideRate(t.cooperating_commission), coopComm, t.represents_buyer))}
       ${row2('NSC — List Side', listingNsc != null ? fmtMoney(listingNsc) : '—', 'NSC — Buy Side', buyerNsc != null ? fmtMoney(buyerNsc) : '—')}

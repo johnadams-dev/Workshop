@@ -1,13 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>
-  // Apply saved theme before first paint to avoid a flash of the wrong theme
-  try {
-    const _savedTheme = localStorage.getItem('lbx_theme');
-    if (_savedTheme === 'comfort') document.documentElement.setAttribute('data-theme', 'comfort');
-  } catch (_) {}
-</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Lockbox Manager · Adams Cameron & Co.</title>
@@ -26,36 +19,8 @@
    Utilitarian / industrial — feels like a real ops tool
 ═══════════════════════════════════════════════════════ */
 :root {
-  --ink:        #0d1117;
-  --ink-mid:    #161b22;
-  --ink-light:  #21262d;
-  --ink-border: #30363d;
-  --amber:      #d29922;
-  --amber-bg:   rgba(210,153,34,.12);
-  --green:      #3fb950;
-  --green-bg:   rgba(63,185,80,.1);
-  --red:        #f85149;
-  --red-bg:     rgba(248,81,73,.1);
-  --blue:       #58a6ff;
-  --blue-bg:    rgba(88,166,255,.1);
-  --text:       #e6edf3;
-  --text-muted: #8b949e;
-  --text-dim:   #484f58;
-  --mono:       'IBM Plex Mono', monospace;
-  --sans:       'IBM Plex Sans', sans-serif;
-  --r:          6px;
-  --chart-available: #e6edf3;
-  --chart-grid:      rgba(48,54,61,0.6);
-  --chart-tick:      #8b949e;
-  --chart-tick-strong: #e6edf3;
-  --chart-border:    #30363d;
-}
-
-/* ═══════════════════════════════════════════════════════
-   COMFORT THEME — light background, higher contrast,
-   larger overall scale for easier reading
-═══════════════════════════════════════════════════════ */
-:root[data-theme="comfort"] {
+  /* One look (John Adams, 2026-12-11): the light, higher-contrast "Comfort" scheme,
+     which used to be a toggle, like the rest of the Workshop. */
   --ink:        #ffffff;
   --ink-mid:    #f6f8fa;
   --ink-light:  #edf0f3;
@@ -76,13 +41,14 @@
   --chart-tick:      #57606a;
   --chart-tick-strong: #1a1a1a;
   --chart-border:    #c9ced6;
+  --mono:       'IBM Plex Mono', monospace;
+  --sans:       'IBM Plex Sans', sans-serif;
+  --r:          6px;
 }
-:root[data-theme="comfort"] body {
-  zoom: 1.15;  /* scales text, spacing and icons together for easier reading */
-}
-:root[data-theme="comfort"] tbody tr:hover td {
-  background: rgba(0,0,0,.04);  /* dark-theme hover overlay is invisible on a light background */
-}
+
+/* Larger overall scale for easier reading (part of the former Comfort view) */
+body { zoom: 1.15; }
+tbody tr:hover td { background: rgba(0,0,0,.04); }
 
 /* ── Reset ── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -154,19 +120,6 @@ body {
   background: var(--green);
   border-radius: 50%;
 }
-.theme-toggle {
-  font-family: var(--sans);
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text);
-  background: var(--ink-light);
-  border: 1px solid var(--ink-border);
-  border-radius: 20px;
-  padding: 5px 12px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.theme-toggle:hover { border-color: var(--amber); color: var(--amber); }
 
 /* ═══════════════════════════════════════════════════════
    NAV TABS
@@ -287,7 +240,7 @@ tbody td {
   vertical-align: middle;
 }
 tbody tr:last-child td { border-bottom: none; }
-tbody tr:hover td { background: rgba(255,255,255,.02); }
+/* row hover: see the top of the styles */
 
 /* ═══════════════════════════════════════════════════════
    INLINE CHIPS / PILLS
@@ -723,7 +676,6 @@ input:disabled, select:disabled { opacity: .45; cursor: not-allowed; }
     <span style="color:var(--text-muted);font-weight:400">Lockbox Manager</span>
   </div>
   <div class="topbar-right">
-    <button class="theme-toggle" id="theme-toggle" onclick="toggleTheme()" title="Switch to a higher-contrast, larger-text color scheme">☀ Comfort Mode</button>
     <a href="./feedback.html?tool=lockbox" style="font-size:12px;color:var(--text-muted);text-decoration:none;margin-right:12px;letter-spacing:.03em">Feedback</a>
     <a href="./index.html" style="font-size:12px;color:var(--text-muted);text-decoration:none;margin-right:12px;letter-spacing:.03em">← Tools</a>
     <div class="admin-chip" id="admin-chip">Loading…</div>
@@ -1452,30 +1404,6 @@ input:disabled, select:disabled { opacity: .45; cursor: not-allowed; }
 ═══════════════════════════════════════════════════════════════════ */
 const PROXY            = Auth.API;
 
-/* ═══════════════════════════════════════════════════════════════════
-   THEME (Comfort Mode — higher contrast, larger text for easier reading)
-═══════════════════════════════════════════════════════════════════ */
-function updateThemeToggleLabel() {
-  const btn = document.getElementById("theme-toggle");
-  if (!btn) return;
-  const isComfort = document.documentElement.getAttribute("data-theme") === "comfort";
-  btn.textContent = isComfort ? "🌙 Standard View" : "☀ Comfort Mode";
-}
-
-function toggleTheme() {
-  const isComfort = document.documentElement.getAttribute("data-theme") === "comfort";
-  if (isComfort) {
-    document.documentElement.removeAttribute("data-theme");
-    localStorage.setItem("lbx_theme", "default");
-  } else {
-    document.documentElement.setAttribute("data-theme", "comfort");
-    localStorage.setItem("lbx_theme", "comfort");
-  }
-  updateThemeToggleLabel();
-  if (_officeChart) renderOfficeChart();  // re-render with theme-appropriate colors
-}
-
-document.addEventListener("DOMContentLoaded", updateThemeToggleLabel);
 
 /* ═══════════════════════════════════════════════════════════════════
    AUTH STATE
@@ -1571,6 +1499,13 @@ async function init() {
   populateOfficeDropdowns();
   renderDashboard();
   renderInventory(STATE.boxes);
+
+  // #to-address (2026-12-11): the coordinators' morning email links here for
+  // "Lockboxes to address" — the Inventory with its "Any Issue" filter on.
+  if (location.hash === '#to-address' && STATE.userRole !== 'agent') {
+    switchPage('inventory');
+    document.getElementById('inv-issue').value = 'any_issue';
+  }
 
   // Load MLS flags asynchronously — DeltaNet calls may be slow
   loadMlsFlags();

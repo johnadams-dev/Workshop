@@ -758,6 +758,9 @@ tbody tr.clickable { cursor: pointer; }
 .co-agent-sel { flex:1; padding:7px 10px; background:var(--ink); border:1px solid var(--ink-border); border-radius:var(--r); color:var(--text); font-family:var(--sans); font-size:13px; }
 .co-agent-remove { background:none; border:none; color:var(--text-muted); cursor:pointer; font-size:14px; padding:2px 4px; line-height:1; flex-shrink:0; }
 .co-agent-remove:hover { color:#e55; }
+.co-agent-foot { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.co-split-total { font-family:var(--mono); font-size:11px; color:var(--text-muted); }
+.co-split-total.bad { color:#e55; font-weight:600; }
 @keyframes cvspin { to { transform: rotate(360deg); } }
 .cv-toast { position: fixed; bottom: 20px; right: 20px; background: var(--ink-mid); border: 1px solid var(--ink-border); border-radius: var(--r); padding: 10px 16px; font-size: 13px; display: none; align-items: center; gap: 8px; z-index: 999; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
 .cv-toast.on { display: flex; animation: cvfadein .2s ease; }
@@ -1872,9 +1875,10 @@ tbody tr.clickable { cursor: pointer; }
             <div class="field" style="display:flex; flex-direction:column; gap:5px;">
               <span class="field-label" style="font-family:var(--mono); font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.08em;">Total Commission</span>
               <div style="display:flex;gap:6px;align-items:center;">
-                <select id="nl-commission-type" onchange="nlSyncCommissionType(this.value)" style="padding:7px 6px;background:var(--ink);border:1px solid var(--ink-border);border-radius:var(--r);color:var(--text);font-size:12px;flex-shrink:0;width:52px;">
+                <select id="nl-commission-type" onchange="nlSyncCommissionType(this.value)" title="% for both, $ for both, or a % total with a $ buy side" style="padding:7px 6px;background:var(--ink);border:1px solid var(--ink-border);border-radius:var(--r);color:var(--text);font-size:12px;flex-shrink:0;width:74px;">
                   <option value="percent" selected>%</option>
                   <option value="fixed">$</option>
+                  <option value="percent_fixed_coop">% + $</option>
                 </select>
                 <input type="text" id="nl-commission" placeholder="e.g. 6" style="flex:1;">
               </div>
@@ -2280,13 +2284,14 @@ tbody tr.clickable { cursor: pointer; }
         <span style="font-family:var(--mono);font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em;">Corrected Value</span>
         <input type="text" id="fc-new-value" style="padding:8px 11px;background:var(--ink);border:1px solid var(--ink-border);border-radius:var(--r);color:var(--text);font-family:var(--sans);font-size:13px;">
         <!-- commission_type is a closed set (transactions_commission_type_check
-             allows only 'percent'/'fixed') -- a dropdown here instead of free
+             allows only 'percent'/'fixed'/'percent_fixed_coop') -- a dropdown here instead of free
              text prevents the bad-value class of error entirely, rather than
              just validating it after the fact. Swapped in for fc-new-value
              by fcPopulateCurrent() when that field is selected. -->
         <select id="fc-new-value-select" style="display:none;padding:8px 11px;background:var(--ink);border:1px solid var(--ink-border);border-radius:var(--r);color:var(--text);font-family:var(--sans);font-size:13px;">
           <option value="percent">Percent</option>
           <option value="fixed">Fixed</option>
+          <option value="percent_fixed_coop">Percent total, fixed buy side</option>
         </select>
       </div>
       <div style="display:flex;flex-direction:column;gap:5px;">
@@ -3136,32 +3141,84 @@ async function toggleCoAgent(btnId, areaId, selId, splitPrimaryId, splitCoId) {
     const sc = document.getElementById(splitCoId);
     if (sp) sp.value = 50;
     if (sc) sc.value = 50;
+    resetCoExtras(areaId, splitPrimaryId);
   }
 }
 
+/* More than one co-agent (John Adams, 2026-12-11): any number of co-agents on a side; the
+   splits just have to add up to 100%. The first co-agent row is in each form's markup; more
+   are added by "+ another co-agent". With one co-agent, typing one split fills in the other. */
+function resetCoExtras(areaId, splitPrimaryId) {
+  const area = document.getElementById(areaId);
+  if (!area) return;
+  area.querySelectorAll('.co-extra-row').forEach(r => r.remove());
+  if (!area.querySelector('.co-agent-foot')) {
+    area.insertAdjacentHTML('beforeend', `<div class="co-agent-foot">
+      <button type="button" class="co-agent-link" onclick="addCoAgentRow('${areaId}','${splitPrimaryId}')">+ another co&#8209;agent</button>
+      <span class="co-split-total"></span></div>`);
+  }
+  updateCoTotal(areaId);
+}
+async function addCoAgentRow(areaId, splitPrimaryId) {
+  const area = document.getElementById(areaId);
+  const foot = area.querySelector('.co-agent-foot');
+  let agents = [];
+  try { agents = await loadAllAgents(); } catch (_) {}
+  foot.insertAdjacentHTML('beforebegin', `<div class="co-agent-row co-extra-row">
+      <span class="co-split-label">Co&#8209;Agent</span>
+      <select class="co-agent-sel">${buildAgentOptions(agents)}</select>
+      <input type="number" class="co-split-input" value="0" min="0" max="100" step="1" oninput="updateCoTotal('${areaId}')">
+      <span class="co-split-pct">%</span>
+      <button type="button" class="co-agent-remove" onclick="this.closest('.co-extra-row').remove();updateCoTotal('${areaId}')" title="Remove this co-agent">✕</button>
+    </div>`);
+  // An even split to start from; the coordinator adjusts it
+  const inputs = [document.getElementById(splitPrimaryId), ...area.querySelectorAll('.co-agent-row .co-split-input')]
+    .filter((el, i, all) => el && all.indexOf(el) === i);
+  const even = Math.floor(100 / inputs.length);
+  inputs.forEach((el, i) => { el.value = i === 0 ? 100 - even * (inputs.length - 1) : even; });
+  updateCoTotal(areaId);
+}
+function updateCoTotal(areaId) {
+  const area = document.getElementById(areaId);
+  const out = area && area.querySelector('.co-split-total');
+  if (!out) return;
+  const total = [...area.querySelectorAll('.co-split-input')].reduce((sum, el) => sum + (parseFloat(el.value) || 0), 0);
+  out.textContent = `Total: ${+total.toFixed(2)}%`;
+  out.classList.toggle('bad', Math.abs(total - 100) > 0.01);
+}
+
 function syncCoSplit(changedId, otherId) {
-  const val = parseFloat(document.getElementById(changedId)?.value);
+  const changed = document.getElementById(changedId);
+  const area = changed?.closest('.co-agent-area');
+  const val = parseFloat(changed?.value);
   const other = document.getElementById(otherId);
-  if (other && !isNaN(val)) other.value = Math.max(0, 100 - val);
+  // With more co-agents there's no single "other" to fill in; the total shows what's left
+  if (other && !isNaN(val) && !(area && area.querySelector('.co-extra-row'))) other.value = Math.max(0, 100 - val);
+  if (area) updateCoTotal(area.id);
 }
 
 function collectCoAgent(areaId, selId, splitPrimaryId, splitCoId) {
   const area = document.getElementById(areaId);
   if (!area || area.style.display === 'none') return { split_pct: null, co_agents: [], splitError: null };
-  const coId         = document.getElementById(selId)?.value || '';
   const primarySplit = parseFloat(document.getElementById(splitPrimaryId)?.value) || null;
-  const coSplit      = parseFloat(document.getElementById(splitCoId)?.value) || null;
-  if (coId) {
-    const total = (primarySplit || 0) + (coSplit || 0);
-    if (Math.abs(total - 100) > 0.01) {
-      return { split_pct: primarySplit, co_agents: [{ agent_id: coId, split_pct: coSplit }], splitError: `Commission splits total ${total}% — must equal 100%.` };
-    }
+  // The first co-agent row (in the markup), then any added with "+ another co-agent".
+  // A row with no agent chosen is left out.
+  const rows = [{ sel: document.getElementById(selId), split: document.getElementById(splitCoId) },
+    ...[...area.querySelectorAll('.co-extra-row')].map(r => ({ sel: r.querySelector('.co-agent-sel'), split: r.querySelector('.co-split-input') }))];
+  const co_agents = rows.filter(r => r.sel && r.sel.value)
+    .map(r => ({ agent_id: r.sel.value, split_pct: parseFloat(r.split?.value) || null }));
+  if (!co_agents.length) return { split_pct: primarySplit, co_agents: [], splitError: null };
+  const ids = co_agents.map(c => String(c.agent_id));
+  // The side's primary agent: nl-agent, nc-acc-agent, nc-ext-agent, st-agent
+  const primaryId = document.getElementById(areaId.replace(/-coagent-area$/, '-agent'))?.value;
+  if (new Set(ids).size !== ids.length || (primaryId && ids.includes(String(primaryId)))) {
+    return { split_pct: primarySplit, co_agents, splitError: 'The same agent is listed twice. Each agent can be on the side only once.' };
   }
-  return {
-    split_pct: primarySplit,
-    co_agents: coId ? [{ agent_id: coId, split_pct: coSplit }] : [],
-    splitError: null,
-  };
+  const total = (primarySplit || 0) + co_agents.reduce((sum, c) => sum + (c.split_pct || 0), 0);
+  if (Math.abs(total - 100) > 0.01) {
+    return { split_pct: primarySplit, co_agents, splitError: `Commission splits total ${+total.toFixed(2)}% — they must add up to 100%.` };
+  }
+  return { split_pct: primarySplit, co_agents, splitError: null };
 }
 
 function nlToggleCoAgent()    { toggleCoAgent('nl-coagent-btn',     'nl-coagent-area',     'nl-coagent-sel',     'nl-split-primary',     'nl-split-co'); }
@@ -3265,6 +3322,7 @@ async function nlReset() {
   document.getElementById('nl-split-primary').value = '50';
   document.getElementById('nl-split-co').value = '50';
   document.getElementById('nl-coagent-sel').value = '';
+  resetCoExtras('nl-coagent-area', 'nl-split-primary');
   document.getElementById('nl-has-referral').checked = false;
   document.getElementById('nl-referral-section').style.display = 'none';
   document.getElementById('nl-referral-rows').innerHTML = '';
@@ -3465,7 +3523,7 @@ async function nlSaveListing() {
   );
   if (!nlCommissionType) return;
   if (!confirmCommissionAmount([nlCommissionVal, nlCoopCommissionVal], nlCommissionType, ['Total Commission', 'Buy Side Commission'])) return;
-  const nlCommProblem = commissionProblem({ representsSeller: true, total: isNaN(nlCommissionVal) ? null : nlCommissionVal, buy: isNaN(nlCoopCommissionVal) ? null : nlCoopCommissionVal, type: nlCommissionType });
+  const nlCommProblem = commissionProblem({ representsSeller: true, total: isNaN(nlCommissionVal) ? null : nlCommissionVal, buy: isNaN(nlCoopCommissionVal) ? null : nlCoopCommissionVal, type: nlCommissionType, price: amParseMoney(document.getElementById('nl-price').value) });
   if (nlCommProblem) { alert(nlCommProblem); return; }
   const nlAlsoBuyer = document.getElementById('nl-also-buyer').checked;
   const body = {
@@ -4693,14 +4751,14 @@ async function amChooseAction(key) {
     GET(`/daily-desk/transactions/${amState.id}`).then(txn => {
       amState.commission_type = txn.commission_type;
       const isFixed = txn.commission_type === 'fixed';
-      const unit = isFixed ? '($)' : '(%)';
+      const buyFixed = !commBuyIsPct(txn.commission_type);
       const rateEl = document.getElementById('am-commission-rate');
       const coopEl = document.getElementById('am-cooperating-commission');
       if (rateEl) {
-        document.getElementById('am-commission-unit').textContent = unit;
-        document.getElementById('am-coop-unit').textContent = unit;
+        document.getElementById('am-commission-unit').textContent = isFixed ? '($)' : '(%)';
+        document.getElementById('am-coop-unit').textContent = buyFixed ? '($)' : '(%)';
         rateEl.placeholder = txn.commission_rate != null ? String(txn.commission_rate) : (isFixed ? 'e.g. 6000' : 'e.g. 6');
-        coopEl.placeholder = txn.cooperating_commission != null ? String(txn.cooperating_commission) : (isFixed ? 'e.g. 3000' : 'e.g. 3');
+        coopEl.placeholder = txn.cooperating_commission != null ? String(txn.cooperating_commission) : (buyFixed ? 'e.g. 3000' : 'e.g. 3');
       }
       amState._closingTxn = txn;
       amLoadMlsClosing(amState.id);
@@ -4760,16 +4818,40 @@ async function amChooseAction(key) {
 function commNum(v) { const n = parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')); return isNaN(n) ? null : n; }
 function commMoney(n) { return '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 // One side's dollars: a % of the price, or already a flat amount
+// Which unit each box is in: the Total is a % unless fixed; the Buy Side is a % only
+// when the type is percent (a % + $ listing has a $ Buy Side). Same rule as the
+// server's daily-desk/commission-math.js.
+function commTotalIsPct(type) { return type !== 'fixed'; }
+function commBuyIsPct(type) { return !type || type === 'percent'; }
 function commDollars(v, type, price) { if (v == null) return null; if (type === 'fixed') return v; return price != null ? Math.round(price * v) / 100 : null; }
 function commUnit(v, type) { return type === 'fixed' ? commMoney(v) : `${Math.round(v * 10000) / 10000}%`; }
+// One side's dollars, by side: 'total', 'buy' or 'list'
+function commSideDollars(side, { total, buy, type, price }) {
+  const t = commDollars(total, commTotalIsPct(type) ? 'percent' : 'fixed', price);
+  const b = commDollars(buy, commBuyIsPct(type) ? 'percent' : 'fixed', price);
+  if (side === 'total') return t;
+  if (side === 'buy') return b;
+  if (t == null || b == null) return null;
+  // A percent listing's List Side is its own rate times the price (each side rounded on its own)
+  if (commBuyIsPct(type)) return commDollars(Math.round((total - buy) * 1e6) / 1e6, 'percent', price);
+  return Math.round((t - b) * 100) / 100;
+}
 function commSide(label, v, type, price) {
   const d = commDollars(v, type, price);
   return `${label}: <b>${commUnit(v, type)}</b>${type !== 'fixed' && d != null ? ` (${commMoney(d)})` : ''}`;
 }
 function commBalanceHtml({ total, buy, type, price }) {
   const at = type !== 'fixed' && price != null ? ` <span style="color:var(--text-dim)">at ${commMoney(price).replace(/\.00$/, '')}</span>` : '';
-  if (total == null) return buy == null ? '' : commSide('Buy Side Commission', buy, type, price) + at;
+  const buyType = commBuyIsPct(type) ? 'percent' : 'fixed';
+  if (total == null) return buy == null ? '' : commSide('Buy Side Commission', buy, buyType, price) + at;
   if (buy == null) return 'List Side Commission: enter the Buy Side Commission to see the balance.';
+  if (type === 'percent_fixed_coop') {
+    // A % total with a $ buy side: the List Side is only known in dollars, once there's a price
+    const list = commSideDollars('list', { total, buy, type, price });
+    if (list == null) return `Total ${commUnit(total, 'percent')} less a ${commMoney(buy)} Buy Side: enter the price to see the List Side.`;
+    const warnMixed = list <= 0 ? '<div style="color:var(--amber); margin-top:4px;">The Buy Side Commission is part of the Total Commission. Here it uses up the whole total, so the List Side gets nothing, and this won\'t save.</div>' : '';
+    return `List Side Commission: <b>${commMoney(list)}</b> (${commUnit(total, 'percent')} = ${commMoney(commSideDollars('total', { total, buy, type, price }))}, less the Buy Side) · Buy Side Commission: <b>${commMoney(buy)}</b>${at}${warnMixed}`;
+  }
   const list = Math.round((total - buy) * 10000) / 10000;
   const warn = list <= 0 ? '<div style="color:var(--amber); margin-top:4px;">The Buy Side Commission is part of the Total Commission, not added to it. Here it uses up the whole total, so the List Side gets nothing, and this won\'t save. If our side is 2.5% and the buyer\'s side is 2.5%, the Total is 5%.</div>' : '';
   return `${commSide('List Side Commission', list, type, price)} · ${commSide('Buy Side Commission', buy, type, price)}${at}${warn}`;
@@ -4778,15 +4860,20 @@ function commBalanceHtml({ total, buy, type, price }) {
 // rules as the server's daily-desk/commission-check.js (keep the two in step): the
 // List Side must be more than 0 when we represent the seller, and at closing each
 // side we represent must have its commission. Returns the explanation, or null.
-function commissionProblem({ representsSeller, representsBuyer, total, buy, type = 'percent', closing = false }) {
+function commissionProblem({ representsSeller, representsBuyer, total, buy, type = 'percent', closing = false, price = null }) {
   const num = (v) => (v == null || v === '' || isNaN(Number(v)) ? null : Number(v));
-  const unit = (v) => type === 'fixed' ? (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US') : `${Math.round(v * 10000) / 10000}%`;
+  const mixed = type === 'percent_fixed_coop';
+  const unitOf = (v, ty) => ty === 'fixed' ? (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US') : `${Math.round(v * 10000) / 10000}%`;
+  const unit = (v) => unitOf(v, mixed ? 'percent' : type);
   const t = num(total), b = num(buy);
   const eg = type === 'fixed'
     ? "For example, $5,000 to us and $4,000 to the buyer's side is a Total of $9,000."
+    : mixed ? 'For example, a 6% Total with a $2,000 Buy Side leaves the List Side 6% of the price less $2,000.'
     : "For example, 2.5% to us and 2.5% to the buyer's side is a Total of 5%.";
-  if (representsSeller && t != null && b != null && t - b <= 0) {
-    return `The Total Commission is both sides together, and the Buy Side Commission is part of it. Here the List Side comes out at ${unit(t - b)}. ${eg}`;
+  // % + $: compared in dollars, and only once the price is known
+  const list = t == null || b == null ? null : mixed ? commSideDollars('list', { total: t, buy: b, type, price: num(price) }) : t - b;
+  if (representsSeller && list != null && list <= 0) {
+    return `The Total Commission is both sides together, and the Buy Side Commission is part of it. Here the List Side comes out at ${unitOf(list, mixed ? 'fixed' : type)}. ${eg}`;
   }
   if (!closing) return null;
   if (representsSeller && t == null) return 'Enter the Total Commission (both sides together) to record this closing.';
@@ -4868,8 +4955,8 @@ function amWireClosingCommission() {
         const n = commNum(a.value); if (n && (side === 'seller' || side === 'buyer')) conc[side] += n;
       });
     }
-    const listD = t.represents_seller && total != null && buy != null ? commDollars(total - buy, type(), p) : null;
-    const buyD = t.represents_buyer && buy != null ? commDollars(buy, type(), p) : null;
+    const listD = t.represents_seller && total != null && buy != null ? commSideDollars('list', { total, buy, type: type(), price: p }) : null;
+    const buyD = t.represents_buyer && buy != null ? commSideDollars('buy', { total, buy, type: type(), price: p }) : null;
     const lines = [];
     let amount = 0, known = false;
     if (t.represents_seller) {
@@ -4911,14 +4998,15 @@ function amParseMoney(v) {
   return digits ? Number(digits) : null;
 }
 
-/* ═══ COMMISSION TYPE (percent vs. fixed fee) ═══ */
-// commission_rate and cooperating_commission always share one type per
-// transaction row — never mixed units on the same row.
+/* ═══ COMMISSION TYPE (percent, fixed fee, or both) ═══ */
+// percent: both commissions are % of the price; fixed: both are dollars;
+// percent_fixed_coop (2026-12-11): the Total is a %, the Buy Side dollars,
+// e.g. 6% with a $2,000 co-broke (List Side = 6% of the price less $2,000).
 
 function nlSyncCommissionType(type) {
   document.getElementById('nl-commission').placeholder = type === 'fixed' ? 'e.g. 6000' : 'e.g. 6';
-  document.getElementById('nl-coop-commission').placeholder = type === 'fixed' ? 'e.g. 3000' : 'e.g. 3';
-  document.getElementById('nl-coop-commission-unit').textContent = type === 'fixed' ? '($)' : '(%)';
+  document.getElementById('nl-coop-commission').placeholder = commBuyIsPct(type) ? 'e.g. 3' : (type === 'fixed' ? 'e.g. 3000' : 'e.g. 2000');
+  document.getElementById('nl-coop-commission-unit').textContent = commBuyIsPct(type) ? '(%)' : '($)';
 }
 
 function ncExtSyncCommissionType(type) {
@@ -4931,6 +5019,9 @@ function ncExtSyncCommissionType(type) {
 // return — there's no invalid state here, just an ambiguous one to disambiguate,
 // so it always falls through and returns a type to submit with.
 function confirmCommissionType(values, type, fieldLabels) {
+  // % + $ (2026-12-11): the two boxes are meant to be in different units, so there's
+  // nothing to flip; the amounts are still checked by confirmCommissionAmount.
+  if (type === 'percent_fixed_coop') return type;
   // One value that looks like the other unit while another doesn't is a
   // mixed entry (e.g. $2,500 total with "3" for the buyer broker), not a
   // mistyped unit: flipping the whole row would turn the $2,500 into 2,500%.
@@ -4968,10 +5059,12 @@ function confirmCommissionType(values, type, fieldLabels) {
 // agent backs out — callers should abort the save in that case, same as any
 // other validation failure in this form.
 function confirmCommissionAmount(values, type, fieldLabels) {
-  const isFixed = type === 'fixed';
   for (let i = 0; i < values.length; i++) {
     const v = values[i];
     if (v == null || isNaN(v)) continue;
+    // Each box in its own unit: with % + $, the Buy Side is dollars and the Total a %
+    const isBuyBox = /co-broke|buyer broker|buy side/i.test(fieldLabels[i]);
+    const isFixed = type === 'fixed' || (type === 'percent_fixed_coop' && isBuyBox);
     if (!isFixed && v > 100) {
       // Over 100% can only be a dollar amount in the wrong type (2026-11-10)
       alert(`${fieldLabels[i]}: ${v}% can't be right. If it's a dollar amount ($${Number(v).toLocaleString()}), set Commission Type to "fixed" and enter both commissions in dollars.`);
@@ -5102,15 +5195,15 @@ function amUpdateRepFields() {
       amState.commission_type = txn.commission_type;
       amState._ucTxn = txn;
       const isFixed = txn.commission_type === 'fixed';
-      const unit = isFixed ? '($)' : '(%)';
+      const buyFixed = !commBuyIsPct(txn.commission_type);
       const rateEl = document.getElementById('am-uc-commission-rate');
       const coopEl = document.getElementById('am-uc-cooperating-commission');
       const nscEl  = document.getElementById('am-uc-non-shared-commission');
       if (!rateEl) return;
-      document.getElementById('am-uc-commission-unit').textContent = unit;
-      document.getElementById('am-uc-coop-unit').textContent = unit;
+      document.getElementById('am-uc-commission-unit').textContent = isFixed ? '($)' : '(%)';
+      document.getElementById('am-uc-coop-unit').textContent = buyFixed ? '($)' : '(%)';
       rateEl.placeholder = txn.commission_rate != null ? String(txn.commission_rate) : (isFixed ? 'e.g. 6000' : 'e.g. 6');
-      coopEl.placeholder = txn.cooperating_commission != null ? String(txn.cooperating_commission) : (isFixed ? 'e.g. 3000' : 'e.g. 3');
+      coopEl.placeholder = txn.cooperating_commission != null ? String(txn.cooperating_commission) : (buyFixed ? 'e.g. 3000' : 'e.g. 3');
       if (nscEl) nscEl.placeholder = txn.buyer_non_shared_commission != null ? String(txn.buyer_non_shared_commission) : 'e.g. 250';
       wireCommBalance({ totalId: 'am-uc-commission-rate', buyId: 'am-uc-cooperating-commission', outId: 'am-uc-comm-balance', also: ['am-contract-price'],
         totalFallback: commNum(txn.commission_rate), buyFallback: commNum(txn.cooperating_commission),
@@ -5471,7 +5564,8 @@ async function amSubmit() {
     const t0 = amState._closingTxn || {};
     if (amState._closingTxn) {
       const closingProblem = commissionProblem({ representsSeller: !!t0.represents_seller, representsBuyer: !!t0.represents_buyer,
-        total: commRate ?? t0.commission_rate, buy: commCoop ?? t0.cooperating_commission, type: amState.commission_type || 'percent', closing: true });
+        total: commRate ?? t0.commission_rate, buy: commCoop ?? t0.cooperating_commission, type: amState.commission_type || 'percent', closing: true,
+        price: amParseMoney(document.getElementById('am-sale-price')?.value || '') ?? t0.current_price });
       if (closingProblem) { alert(closingProblem); return; }
     }
     const listNsc = t0.represents_seller ? amParseMoney(document.getElementById('am-nsc-list')?.value || '') : null;
@@ -5504,7 +5598,8 @@ async function amSubmit() {
       if (!confirmCommissionAmount([ucCommRate, ucCommCoop], amState.commission_type || 'percent', ['Total Commission', 'Buy Side Commission'])) return;
       const ucT = amState._ucTxn || {};
       const ucProblem = commissionProblem({ representsSeller: amState._ucTxn ? !!ucT.represents_seller : true,
-        total: ucCommRate ?? ucT.commission_rate, buy: ucCommCoop ?? ucT.cooperating_commission, type: amState.commission_type || 'percent' });
+        total: ucCommRate ?? ucT.commission_rate, buy: ucCommCoop ?? ucT.cooperating_commission, type: amState.commission_type || 'percent',
+        price: amParseMoney(document.getElementById('am-contract-price')?.value || '') ?? ucT.current_price });
       if (ucProblem) { alert(ucProblem); return; }
       if (ucCommRate != null) fields.commissionRate = ucCommRate;
       if (ucCommCoop != null) fields.cooperatingCommission = ucCommCoop;
@@ -5658,6 +5753,7 @@ function openNewContractModal() {
   document.getElementById('nc-ext-split-primary').value = '50';
   document.getElementById('nc-ext-split-co').value = '50';
   document.getElementById('nc-ext-coagent-sel').value = '';
+  resetCoExtras('nc-ext-coagent-area', 'nc-ext-split-primary');
 
   // Reset FS step
   document.getElementById('nc-fs-list').innerHTML = '<div class="empty">Select an agent to load their Form Simplicity files.</div>';
@@ -6341,6 +6437,7 @@ async function startTracking(deltaListingId) {
   if (row.co_agent_id || row.co_agent_name) {
     document.getElementById('nl-coagent-area').style.display = 'block';
     document.getElementById('nl-coagent-btn').textContent = '− co‑agent';
+    resetCoExtras('nl-coagent-area', 'nl-split-primary');
     if (row.co_agent_id)
       document.getElementById('nl-coagent-sel').value = String(row.co_agent_id);
   }
@@ -7833,7 +7930,7 @@ const FC_FIELD_LABELS = {
   property_type:          'Property Type',
   source_of_seller:       'Source of Seller',
   source_of_buyer:        'Source of Buyer',
-  commission_type:        'Commission Type (percent/fixed)',
+  commission_type:        'Commission Type (percent / fixed / % + $)',
   commission_rate:        'Total Commission',
   cooperating_commission: 'Buy Side Commission',
   listing_non_shared_commission: 'Non-Shared Commission — List Side',
@@ -7934,7 +8031,7 @@ function fcPopulateCurrent() {
   if (field === 'commission_type') {
     textInput.style.display = 'none';
     selectInput.style.display = '';
-    selectInput.value = (val === 'percent' || val === 'fixed') ? val : 'percent';
+    selectInput.value = ['percent', 'fixed', 'percent_fixed_coop'].includes(val) ? val : 'percent';
   } else {
     selectInput.style.display = 'none';
     textInput.style.display = '';
@@ -7991,7 +8088,7 @@ async function submitFieldCorrection() {
         ['Total Commission', 'Buy Side Commission'])) return;
       const fcProblem = commissionProblem({ representsSeller: !!_fcTxnData.represents_seller,
         representsBuyer: !!_fcTxnData.represents_buyer && fieldName === 'cooperating_commission',
-        total: toNum(vals.commission_rate), buy: toNum(vals.cooperating_commission), type,
+        total: toNum(vals.commission_rate), buy: toNum(vals.cooperating_commission), type, price: _fcTxnData.current_price,
         closing: _fcTxnData.status === 'closed' && fieldName === 'cooperating_commission' });
       if (fcProblem) { alert(fcProblem); return; }
     }

@@ -170,7 +170,6 @@ button,input,select,textarea{font:inherit;color:inherit}
     </div>
     <div class="topbar-right">
       <a class="topbar-link" href="./sign-installer.html">Installer's list</a>
-      <a class="topbar-link" href="./sign-reports.html" id="reports-link" style="display:none">Reports</a>
       <a class="topbar-link" href="./feedback.html?tool=sign-manager">Feedback</a>
       <a class="topbar-link" href="./index.html">← Tools</a>
       <span class="topbar-user" id="topbar-user"></span>
@@ -187,6 +186,7 @@ button,input,select,textarea{font:inherit;color:inherit}
     <div id="content" style="display:none">
       <div class="tabs">
         <button data-tab="request" class="on" onclick="setTab('request')">New request</button>
+        <button id="reports-link" style="display:none" onclick="location.href='./sign-reports.html'">Reports</button>
         <button data-tab="open" onclick="setTab('open')">Requests <span class="badge" id="flag-badge" style="display:none"></span></button>
         <button data-tab="settings" id="settings-tab" style="display:none" onclick="setTab('settings')">Settings</button>
       </div>
@@ -200,6 +200,7 @@ button,input,select,textarea{font:inherit;color:inherit}
             <input type="text" id="find-q" placeholder="Address or MLS number" autocomplete="off" oninput="findListings()">
           </div>
           <div class="results" id="find-results"></div>
+          <p class="req-sub" id="find-pending" style="margin-top:8px">Listing not in Daily Desk yet? <a href="#" onclick="startAddressOnly();return false">Ask for an install by address</a> and link it to the listing later.</p>
         </div>
         <div id="listing-panel"></div>
         <div id="form-panel"></div>
@@ -305,7 +306,7 @@ function findListings() {
   findTimer = setTimeout(async () => {
     try {
       const rows = await Auth.api('/signs/listings?q=' + encodeURIComponent(q));
-      box.innerHTML = rows.length ? rows.map(r => `<button onclick="loadListing('${r.transaction_id}')">
+      box.innerHTML = rows.length ? rows.map(r => `<button onclick="pickListing('${r.transaction_id}')">
           <b>${esc(r.property_address)}</b>${r.city ? ', ' + esc(r.city) : ''}
           <span class="req-sub"> · ${esc(r.listing_status_label)}${r.mls_number ? ' · MLS ' + esc(r.mls_number) : ''}${r.agent_name ? ' · ' + esc(r.agent_name) : ''}</span></button>`).join('')
         : '<div class="req-sub" style="padding:9px 12px">No listing found. Listings have to be in Daily Desk first.</div>';
@@ -314,12 +315,58 @@ function findListings() {
   }, 250);
 }
 
+function pickListing(id) { if (S.linking) return linkRequest(S.linking.id, id); loadListing(id); }
+
+/* ── Address-only installs (2026-12-11): asked for before the listing is in Daily Desk,
+   linked to it later (from the Requests list, or when that listing is opened here) ── */
+async function startAddressOnly() {
+  if (!S.agents) { try { S.agents = await Auth.api('/signs/agents'); } catch (e) { return toast(e.message, true); } }
+  S.listing = { pending: true, property_address: '', represents_seller: true, listing_status: '', listing_status_label: '' };
+  S.placements = []; S.history = []; S.unlinked = []; S.type = 'install'; S.phoneTouched = false;
+  document.getElementById('find-results').style.display = 'none';
+  document.getElementById('find-panel').style.display = 'none';
+  document.getElementById('request-msg').innerHTML = '';
+  document.getElementById('listing-panel').innerHTML = `
+    <div class="panel">
+      <div class="listing-head"><div><div class="listing-addr">Install by address</div>
+        <span class="req-sub">Not in Daily Desk yet. Link it to the listing once it's there.</span></div>
+        <button class="btn btn-secondary btn-sm" onclick="changeListing()">Find a listing instead</button></div>
+      <div class="grid">
+        <div class="field wide"><label for="p-addr">Street address</label><input id="p-addr" placeholder="123 Main St, Unit 4" autocomplete="off"></div>
+        <div class="field"><label for="p-city">City</label><input id="p-city"></div>
+        <div class="field"><label for="p-zip">Zip</label><input id="p-zip" inputmode="numeric" maxlength="10"></div>
+        <div class="field wide"><label for="p-agent">Listing agent</label><select id="p-agent" onchange="pendingAgentChanged()"><option value="">— Choose —</option>
+          ${S.agents.map(a => `<option value="${a.id}" data-office="${a.office_id || ''}">${esc(a.last_name)}, ${esc(a.first_name)}</option>`).join('')}</select></div>
+      </div>
+    </div>`;
+  renderForm();
+}
+function pendingAgentChanged() {
+  const o = document.querySelector('#p-agent option:checked')?.dataset.office;
+  if (o && document.getElementById('f-office')) { document.getElementById('f-office').value = o; officeChanged(); }
+}
+function linkStart(id) {
+  const r = S.openRows.find(x => x.id === id); if (!r) return;
+  S.linking = r;
+  setTab('request'); changeListing();
+  document.getElementById('request-msg').innerHTML = `<div class="warn">Linking the install request for <b>${esc(r.address)}</b>. Pick its listing below. <a href="#" onclick="S.linking=null;document.getElementById('request-msg').innerHTML='';return false">Cancel</a></div>`;
+  const q = document.getElementById('find-q'); q.value = String(r.address || '').split(',')[0]; findListings();
+}
+async function linkRequest(requestId, transactionId) {
+  try {
+    const r = await Auth.api(`/signs/requests/${requestId}/link`, { method: 'POST', body: { transaction_id: transactionId } });
+    S.linking = null;
+    toast(r.placements ? 'Linked, with the sign that was put up' : 'Linked to the listing');
+    await loadListing(transactionId);
+  } catch (e) { toast(e.message, true); }
+}
+
 async function loadListing(id) {
   document.getElementById('find-results').style.display = 'none';
   document.getElementById('request-msg').innerHTML = '';
   try {
     const data = await Auth.api('/signs/listing/' + encodeURIComponent(id));
-    S.listing = data.listing; S.placements = data.placements; S.history = data.requests;
+    S.listing = data.listing; S.placements = data.placements; S.history = data.requests; S.unlinked = data.unlinked || [];
   } catch (e) {
     document.getElementById('listing-panel').innerHTML = `<div class="err-banner">${esc(e.message)}</div>`;
     document.getElementById('form-panel').innerHTML = '';
@@ -335,7 +382,7 @@ async function loadListing(id) {
 }
 
 function changeListing() {
-  S.listing = null;
+  S.listing = null; S.unlinked = [];
   document.getElementById('find-panel').style.display = '';
   document.getElementById('listing-panel').innerHTML = '';
   document.getElementById('form-panel').innerHTML = '';
@@ -366,6 +413,8 @@ function renderListing() {
       <div class="signs-up">${up}</div>
       ${open.length ? `<div class="signs-up">Open requests: ${open.map(r => `${TYPES[r.request_type]} (asked ${fmtDate(r.requested_at)}${r.status === 'cannot_complete' ? ` — <b style="color:var(--flag)">can't complete: ${esc(r.cannot_complete_reason)}</b>` : ''})`).join(' · ')}</div>` : ''}
       ${!L.represents_seller ? `<div class="warn">This transaction isn't one of our listings, so there's no sign to manage.</div>` : ''}
+      ${(S.unlinked || []).map(r => `<div class="warn">A sign ${TYPES[r.request_type].toLowerCase()} was asked for at <b>${esc(r.address)}</b> before this listing was in Daily Desk (asked ${fmtDate(r.requested_at)}${r.requested_by_name ? ' by ' + esc(r.requested_by_name) : ''}; ${r.status === 'completed' ? 'installed ' + fmtDate(r.completed_at) : r.status === 'cannot_complete' ? "flagged can't complete" : 'still open'}).
+        <button class="btn btn-primary btn-sm" onclick="linkRequest(${r.id}, '${L.transaction_id}')">Link it to this listing</button></div>`).join('')}
     </div>`;
 }
 
@@ -376,7 +425,9 @@ function renderForm() {
   const cur = S.placements[0];
   const t = S.type;
   const offices = S.lookups.offices;
-  const officeId = L.listing_office_id || (offices[0] && offices[0].id);
+  // The listing agent's office first, then the listing's; no guess when neither is known
+  // (2026-12-11: falling back to the first office filed Ormond Mainland signs under Corporate).
+  const officeId = L.agent_office_id || L.listing_office_id || null;
   const ownership = t === 'install' ? '' : (cur && cur.ownership) || '';
   const riders = t === 'repair' && cur ? cur.riders : [];
   const knownRiders = S.lookups.riders.map(r => r.name);
@@ -394,13 +445,13 @@ function renderForm() {
   document.getElementById('form-panel').innerHTML = `
   <form class="panel" onsubmit="submitRequest(event)">
     <h2>What's needed?</h2>
-    <div class="typeseg">${typeBtn('install')}${typeBtn('remove')}${typeBtn('repair')}</div>
+    <div class="typeseg">${L.pending ? typeBtn('install') : typeBtn('install') + typeBtn('remove') + typeBtn('repair')}</div>
     ${warn ? `<div class="warn">${warn}</div>` : ''}
     ${!t ? '<p class="req-sub" style="margin-top:12px">Choose Install, Remove or Repair.</p>' : `
     <div class="grid">
       <div class="field">
         <label for="f-office">Office</label>
-        <select id="f-office" onchange="officeChanged()">${offices.map(o => `<option value="${o.id}" ${o.id === officeId ? 'selected' : ''}>${esc(o.name)}${o.address ? ' — ' + esc(o.address) : ''}</option>`).join('')}</select>
+        <select id="f-office" onchange="officeChanged()">${officeId ? '' : '<option value="">— Choose the office —</option>'}${offices.map(o => `<option value="${o.id}" ${o.id === officeId ? 'selected' : ''}>${esc(o.name)}${o.address ? ' — ' + esc(o.address) : ''}</option>`).join('')}</select>
       </div>
       <div class="field">
         <label for="f-phone">Phone number on the sign</label>
@@ -469,8 +520,10 @@ async function submitRequest(ev, confirmNoSign) {
   const t = S.type;
   const riders = [...document.querySelectorAll('input[name=rider]:checked')].map(c => c.value)
     .concat(val('f-rider-other').split(',').map(s => s.trim()).filter(Boolean));
+  const pending = S.listing.pending;
   const body = {
-    transaction_id: S.listing.transaction_id, request_type: t,
+    ...(pending ? { address: val('p-addr'), city: val('p-city'), zip: val('p-zip'), agent_id: val('p-agent') || null } : { transaction_id: S.listing.transaction_id }),
+    request_type: t,
     office_id: +val('f-office'), sign_phone: val('f-phone'),
     sign_type_id: val('f-type') ? +val('f-type') : null, riders,
     ownership: (document.querySelector('input[name=own]:checked') || {}).value || null,
@@ -482,9 +535,10 @@ async function submitRequest(ev, confirmNoSign) {
   btn.disabled = true;
   try {
     await Auth.api('/signs/requests', { method: 'POST', body });
-    document.getElementById('request-msg').innerHTML = `<div class="ok-banner">✓ ${TYPES[t]} request sent for ${esc(S.listing.property_address)}. It's on the installer's list now.</div>`;
+    const where = pending ? body.address : S.listing.property_address;
     S.type = '';
-    await loadListing(S.listing.transaction_id);
+    if (pending) changeListing(); else await loadListing(S.listing.transaction_id);
+    document.getElementById('request-msg').innerHTML = `<div class="ok-banner">✓ ${TYPES[t]} request sent for ${esc(where)}. It's on the installer's list now.${pending ? " Link it to the listing once it's in Daily Desk (Requests tab, or open the listing here)." : ''}</div>`;
     refreshFlagBadge();
     window.scrollTo(0, 0);
   } catch (e) {
@@ -534,11 +588,14 @@ function reqRow(r) {
   const flagged = r.status === 'cannot_complete';
   const listingLink = r.transaction_id ? `<a href="#" onclick="openListing('${r.transaction_id}');return false">${esc(r.address)}</a>` : esc(r.address || 'No address');
   const actions = [];
+  // Linkable: entered here, or a sheet row from the last 90 days (older history stays as it is)
+  const unlinked = !r.transaction_id && r.status !== 'cancelled' && (!r.imported || Date.now() - new Date(r.requested_at) < 90 * 86400e3);
+  if (unlinked) actions.push(`<button class="btn btn-secondary btn-sm" onclick="linkStart(${r.id})">Link to listing</button>`);
   if (flagged) actions.push(`<button class="btn btn-primary btn-sm" onclick="sendBack(${r.id})">Sorted — send back</button>`);
   if (r.status === 'open' || flagged) actions.push(`<button class="btn btn-secondary btn-sm" onclick="cancelReq(${r.id})">Cancel</button>`);
   return `<div class="req ${r.request_type} ${flagged ? 'flagged' : ''}">
     <div class="req-main">
-      <div class="req-title"><span class="tag ${r.request_type}">${TYPES[r.request_type]}</span>${listingLink}${r.city ? ', ' + esc(r.city) : ''}</div>
+      <div class="req-title"><span class="tag ${r.request_type}">${TYPES[r.request_type]}</span>${listingLink}${r.city ? ', ' + esc(r.city) : ''}${unlinked ? ' <span class="req-sub" style="color:var(--flag)">· not in Daily Desk yet</span>' : ''}</div>
       <div class="req-sub">${esc(r.office_name || 'No office')} · asked ${fmtDate(r.requested_at)}${r.requested_by_name ? ' by ' + esc(r.requested_by_name) : ''}${r.planned_day ? ' · planned: ' + esc(r.planned_day) : ''}${r.status === 'completed' ? ' · done ' + fmtDate(r.completed_at) : ''}${r.listing_status_label ? ' · listing ' + esc(r.listing_status_label.toLowerCase()) : ''}</div>
       ${flagged ? `<div class="req-flag">⚠ Can't complete: ${esc(r.cannot_complete_reason)}</div>` : ''}
       ${r.completion_notes ? `<div class="req-sub">📝 ${esc(r.completion_notes)}</div>` : ''}

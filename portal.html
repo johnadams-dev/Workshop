@@ -403,7 +403,7 @@ function agentHtml(a, label) {
   </section>`;
 }
 
-function dealHtml(d, agentsById) {
+function dealHtml(d, agentsById, first = false) {
   const lead = agentsById[d.agentIds[0]];
   const parts = [];
   parts.push(`<p class="stage-note">${esc(d.stageNote)}</p>`);
@@ -434,9 +434,10 @@ function dealHtml(d, agentsById) {
       </div><p style="color:var(--slate);font-size:.9rem">${T.lastViewed ? `Last viewed ${esc(fmtDate(T.lastViewed))}. ` : 'No views yet. '}"From the MLS" counts buyers opening it from your listing; "shared links" counts views from social media, Zillow, email and texts.</p>
         ${T.views ? `<div class="tour-activity" data-deal="${esc(d.id)}"><p class="note">Loading tour activity…</p></div>` : ''}`));
     }
+    // The agent's own site first and bold, then adamscameron.com (John Adams, 2026-12-11)
     const links = [
-      L.companyUrl ? `<a class="btn" href="${esc(L.companyUrl)}" target="_blank" rel="noopener">See it on adamscameron.com</a>` : '',
-      L.agentSiteUrl ? `<a class="btn ghost" href="${esc(L.agentSiteUrl)}" target="_blank" rel="noopener">See it on ${esc(lead ? lead.name.split(' ')[0] + "'s" : "your agent's")} website</a>` : '',
+      L.agentSiteUrl ? `<a class="btn" href="${esc(L.agentSiteUrl)}" target="_blank" rel="noopener">See it on ${esc(lead ? lead.name.split(' ')[0] + "'s" : "your agent's")} website</a>` : '',
+      L.companyUrl ? `<a class="btn${L.agentSiteUrl ? ' ghost' : ''}" href="${esc(L.companyUrl)}" target="_blank" rel="noopener">See it on adamscameron.com</a>` : '',
       d.tour ? `<a class="btn gold" href="${esc(d.tour.url)}" target="_blank" rel="noopener">Watch the virtual tour</a>` : '',
     ].filter(Boolean).join('');
     if (links) parts.push(`<div class="links">${links}</div>`);
@@ -494,6 +495,10 @@ function dealHtml(d, agentsById) {
     if (reviews) parts.push(`<div class="section"><h3>How did we do?</h3><p style="margin:0 0 10px">A quick review helps ${esc(lead ? lead.name.split(' ')[0] : 'us')} more than you'd think.</p><div class="links">${reviews}</div></div>`);
   }
 
+  // Vendor Directory (John Adams, 2026-12-11): a link with the home's own information, not a
+  // partner card, so customers find it as they read. Shown once, on the first home.
+  if (first) parts.push(vendorLinkHtml());
+
   if (d.status === 'closed' || d.status === 'under_contract') {
     // Referrals go to the agent, or to referral@ when the agent has left.
     const to = lead?.email || company.email;
@@ -515,6 +520,10 @@ function dealHtml(d, agentsById) {
   </article>`;
 }
 
+function vendorLinkHtml() {
+  return `<div class="section"><h3>Need a home service?</h3><p style="margin:0">Plumbers, inspectors, movers, landscapers, handymen and more: <a href="./vendors.html" target="_blank" rel="noopener"><strong>browse the Vendor Directory ↗</strong></a>, local vendors our agents and customers have used. Being listed isn't an endorsement, so please do your own research before hiring.</p></div>`;
+}
+
 function partnersHtml(partners) {
   const mortgage = partners.filter(p => p.category === 'mortgage');
   return `<section aria-label="Our partners"><div class="partners">
@@ -531,18 +540,13 @@ function partnersHtml(partners) {
       ${mortgage.length ? `<ul>${mortgage.map(m => `<li><strong>${esc(m.contact_name)}</strong>${m.phone ? ` · <a href="tel:${esc(String(m.phone).replace(/[^\d+]/g, ''))}">${esc(fmtPhone(m.phone))}</a>` : ''}${m.email ? ` · <a href="mailto:${esc(m.email)}">Email</a>` : ''}</li>`).join('')}</ul>` : ''}
       <a href="https://www.cmghomeloans.com/" target="_blank" rel="noopener">Visit cmghomeloans.com ↗</a>
     </div>
-    <div class="partner">
-      <h3>Vendor Directory</h3>
-      <p>Need a plumber, inspector, mover, landscaper or handyman? Browse local vendors our agents and customers have used, by category and area. Being listed isn't an endorsement, so please do your own research before hiring.</p>
-      <a href="./vendors.html" target="_blank" rel="noopener">Browse the Vendor Directory ↗</a>
-    </div>
   </div></section>`;
 }
 
 function render(data) {
   document.getElementById('signout').hidden = false;
   if (!data.deals.length) {
-    app(`<div class="msg">We couldn't find any current homes for this email. Please contact your agent, or us at <a href="mailto:info@adamscameron.com">info@adamscameron.com</a>.</div>${partnersHtml(data.partners || [])}`);
+    app(`<div class="msg">We couldn't find any current homes for this email. Please contact your agent, or us at <a href="mailto:info@adamscameron.com">info@adamscameron.com</a>.</div>${vendorLinkHtml()}${partnersHtml(data.partners || [])}`);
     return;
   }
   const agentsById = Object.fromEntries(data.agents.map(a => [a.id, a]));
@@ -554,7 +558,7 @@ function render(data) {
   app(`
     <h1 class="hello">${data.firstName ? `Welcome, ${esc(data.firstName)}` : 'Welcome'}</h1>
     <div class="agents">${agentIds.map(id => agentHtml(agentsById[id], agentIds.length > 1 ? 'One of your agents' : 'Your agent')).join('')}${needsCompany ? companyHtml() : ''}</div>
-    ${data.deals.map(d => dealHtml(d, agentsById)).join('')}
+    ${data.deals.map((d, i) => dealHtml(d, agentsById, i === 0)).join('')}
     ${partnersHtml(data.partners || [])}
     <p class="footnote">Questions? Contact your agent, or Adams, Cameron &amp; Co. at <a href="mailto:info@adamscameron.com">info@adamscameron.com</a>.</p>`);
 }
