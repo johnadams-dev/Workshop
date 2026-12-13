@@ -1432,6 +1432,8 @@ body:not(.flyers-open) .flyers-card { display: none !important; }
       <a href="./terms.html">Terms of Use</a>
       <a href="./feedback.html">Feedback &amp; Support</a>
       <a href="./communication-preferences.html">Communication Preferences</a>
+      <!-- Admins only (role from /staff/me); deliberately here and nowhere else — not a card, so Agent Hub and search never show it. -->
+      <a href="./workshop-admin.html" id="workshopAdminLink" style="display:none">Workshop Admin</a>
     </div>
     <div class="footer-contact">
       Adams Cameron &amp; Co. Realtors<br>
@@ -1463,6 +1465,8 @@ async function onSignedIn(user) {
     localStorage.setItem('ac_is_manager', isManager ? '1' : '0');
     showManagerOnly(isManager);
   } catch (_) {}
+  // Workshop Admin's footer link: admins only (the page checks again).
+  Auth.api('/staff/me').then(s => { document.getElementById('workshopAdminLink').style.display = s && s.role === 'admin' ? '' : 'none'; }).catch(() => {});
   // Property Flyers' cards appear only for people the tool is open to.
   Auth.api('/flyers/access').then(a => document.body.classList.toggle('flyers-open', !!a.allowed)).catch(() => {});
   checkHomePage();

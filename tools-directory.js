@@ -5,7 +5,7 @@
 // prospecting links, and the Feedback and Daily Desk checklist tool pickers.
 //
 // THE LIVE LIST IS IN THE DATABASE (tools_directory), edited by admins in
-// Agent Records → Tools & Links. The array below is only a fallback snapshot
+// Workshop Admin → Tools & Links. The array below is only a fallback snapshot
 // (generated 2026-10-12 when the list moved into the database) so pages still
 // work if the server can't be reached. On load this file fetches
 // GET /tools-directory, swaps the live list into WORKSHOP_RESOURCES in place,

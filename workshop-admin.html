@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Workshop Admin — Adams Cameron & Co.</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script src="auth.js"></script>
+<!--
+  Workshop Admin (2026-12-13, John Adams) — settings for the whole Workshop,
+  admins only: System Config (system_config, GET/PUT /admin/config), Staff
+  (GET /admin/staff; records are edited on Agent Records → Staff), Tools & Links
+  (tools-directory-routes.js) and Invited Users (partner-access.js
+  /partner/admin/*). Linked only from the foot of index.html, shown to admins.
+  System Config and Staff used to be tabs on Pathfinder's admin page
+  (now pathfinder-admin.html); Tools & Links and Invited Users were tabs on
+  Agent Records. Every route behind this page checks requireAdmin (Tools &
+  Links' reads are requireStaff, its writes requireAdmin).
+-->
+<style>
+:root {
+  --navy:#1B3A5C; --blue:#2E75B6; --gold:#C9A84C; --gold-lt:#FDF6E3;
+  --red:#C0392B;  --green:#1A7A4C; --bg:#F4F6F9; --surface:#FFFFFF;
+  --border:#DDE1E9; --text:#1A1D23; --muted:#6B7280;
+  --ok:#D1FAE5; --ok-b:#065F46; --ok-t:#059669;
+  --warn:#FEF3C7; --warn-b:#D97706; --warn-t:#B45309;
+  --miss:#FEE2E2; --miss-b:#DC2626; --miss-t:#991B1B;
+  --info:#EFF6FF; --info-b:#2563EB;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5}
+
+/* topbar */
+.topbar{background:var(--navy);padding:0 20px;display:flex;align-items:center;justify-content:space-between;height:50px;position:sticky;top:0;z-index:100;border-bottom:2px solid var(--gold)}
+.topbar-logo{color:var(--gold);font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase}
+.topbar-title{color:#fff;font-size:14px;font-weight:500;margin-left:14px}
+.topbar-left{display:flex;align-items:center}
+.topbar-right{display:flex;gap:8px;align-items:center}
+
+/* layout */
+.layout{display:flex;height:calc(100vh - 50px)}
+
+/* list panel */
+.list-panel{width:300px;min-width:240px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.list-toolbar{padding:10px 12px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:7px}
+.search-wrap{position:relative}
+.search-wrap input{width:100%;padding:6px 10px 6px 30px;border:1px solid var(--border);border-radius:6px;font-size:13px;background:var(--bg);outline:none}
+.search-wrap input:focus{border-color:var(--blue)}
+.search-icon{position:absolute;left:8px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:13px;pointer-events:none}
+.filter-row{display:flex;gap:5px;flex-wrap:wrap}
+.filter-btn{padding:3px 9px;border-radius:10px;border:1px solid var(--border);font-size:11px;cursor:pointer;background:var(--bg);color:var(--muted);font-weight:600;white-space:nowrap}
+.filter-btn.active{background:var(--navy);color:#fff;border-color:var(--navy)}
+.filter-btn.f-issues.active{background:var(--warn-b);border-color:var(--warn-b)}
+.list-count{padding:5px 12px;font-size:11px;color:var(--muted);border-bottom:1px solid var(--border);background:var(--bg)}
+.agent-list{overflow-y:auto;flex:1}
+.agent-item{padding:9px 12px;border-bottom:1px solid var(--border);cursor:pointer;display:flex;align-items:center;gap:9px;transition:background .1s}
+.agent-item:hover{background:#F0F4FA}
+.agent-item.selected{background:#E8F0FB;border-left:3px solid var(--blue)}
+.agent-item.has-issues{background:var(--warn)}
+.agent-item.has-issues.selected{background:#FDE68A;border-left-color:var(--warn-b)}
+.agent-item.inactive{opacity:.55}
+.avatar{width:32px;height:32px;border-radius:50%;background:var(--navy);color:var(--gold);font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.agent-info{flex:1;min-width:0}
+.agent-name{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.agent-meta{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot-row{display:flex;gap:3px;flex-shrink:0}
+.dot{width:7px;height:7px;border-radius:50%}
+
+/* detail panel */
+.detail-panel{flex:1;overflow-y:auto;padding:20px 24px;background:var(--bg);scroll-behavior:smooth}
+.detail-empty{height:100%;display:flex;align-items:center;justify-content:center;color:var(--muted);flex-direction:column;gap:6px}
+.detail-empty-icon{font-size:40px;opacity:.2}
+
+/* agent header */
+.agent-header{background:var(--surface);border-radius:10px;padding:18px 22px;border:1px solid var(--border);display:flex;align-items:flex-start;gap:16px;margin-bottom:14px}
+.photo-wrap{position:relative;flex-shrink:0}
+.photo-lg{width:64px;height:64px;border-radius:50%;background:var(--navy);color:var(--gold);font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;overflow:hidden;border:2px solid var(--border)}
+.photo-lg img{width:100%;height:100%;object-fit:cover}
+.header-info{flex:1}
+.header-name{font-size:19px;font-weight:700;color:var(--navy);margin-bottom:2px}
+.header-email{font-size:12px;color:var(--muted);margin-bottom:6px}
+.header-badges{display:flex;gap:5px;flex-wrap:wrap}
+.badge{padding:2px 7px;border-radius:9px;font-size:11px;font-weight:600;border:1px solid transparent}
+.badge-active{background:var(--ok);color:var(--ok-b)}
+.badge-inactive{background:#F3F4F6;color:var(--muted)}
+.badge-office{background:var(--info);color:var(--info-b)}
+.badge-sms{background:#F0FDF4;color:var(--green);border-color:#86EFAC}
+.badge-donor{background:#ECFDF5;color:#065F46;border-color:#6EE7B7}
+.jump-nav{display:flex;gap:6px;flex-wrap:wrap;padding:8px 0 4px;font-size:11px;margin-bottom:4px}
+.jump-nav a{color:var(--blue);text-decoration:none}.jump-nav a:hover{text-decoration:underline}
+.jump-nav span{color:var(--border)}
+.badge-issue{background:var(--warn);color:var(--warn-t);border-color:#FCD34D}
+.badge-missing{background:var(--miss);color:var(--miss-t);border-color:#FECACA}
+.header-actions{display:flex;flex-direction:column;gap:5px;flex-shrink:0}
+
+/* save bar */
+
+/* reconciliation panel */
+.recon-panel{background:var(--surface);border-radius:10px;border:1px solid var(--border);margin-bottom:14px;overflow:hidden}
+.recon-head{padding:11px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.recon-title{font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+.recon-body{padding:0}
+
+.recon-row{display:grid;grid-template-columns:160px 1fr 1fr 1fr;border-bottom:1px solid var(--border);font-size:12px}
+.recon-row:last-child{border-bottom:none}
+.recon-row.header-row{background:var(--bg);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted)}
+.recon-cell{padding:8px 12px;display:flex;align-items:center;gap:6px;min-width:0;word-break:break-word}
+.recon-cell.field-name{font-weight:600;color:var(--text);font-size:12px}
+.recon-cell.src-db{background:#FAFBFF}
+
+.val-ok   {color:var(--ok-t)}
+.val-warn {color:var(--warn-t)}
+.val-miss {color:var(--miss-t);font-style:italic}
+.val-mismatch{color:var(--warn-t);font-weight:600}
+.val-neutral{color:var(--muted);font-style:italic}
+
+.status-icon{font-size:13px;flex-shrink:0}
+
+/* cards */
+.card{background:var(--surface);border-radius:10px;border:1px solid var(--border);margin-bottom:14px;overflow:hidden}
+.card-head{padding:11px 16px;border-bottom:1px solid var(--border);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);display:flex;align-items:center;justify-content:space-between}
+.card-body{padding:14px 16px}
+
+/* fields */
+.fg{display:grid;grid-template-columns:1fr 1fr;gap:11px 14px}
+.fg3{grid-template-columns:1fr 1fr 1fr}
+.ff{grid-column:1/-1}
+.field{display:flex;flex-direction:column;gap:3px}
+.field label{font-size:10px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;display:flex;align-items:center;gap:4px}
+.field input,.field select{padding:6px 9px;border:1px solid var(--border);border-radius:6px;font-size:13px;color:var(--text);background:var(--surface);outline:none;font-family:inherit}
+.field input:focus,.field select:focus{border-color:var(--blue)}
+.field input[readonly]{background:var(--bg);color:var(--muted);cursor:default}
+.field input.f-warn{border-color:var(--warn-b);background:var(--warn)}
+.field input.f-miss{border-color:var(--miss-b);background:var(--miss)}
+.field-hint{font-size:10px;color:var(--muted)}
+.field-hint.h-warn{color:var(--warn-t)}
+.field-hint.h-miss{color:var(--miss-t)}
+
+/* id wrap */
+.id-wrap{display:flex;gap:5px;align-items:center}
+.id-wrap input{flex:1}
+.src{font-size:9px;padding:2px 5px;border-radius:3px;font-weight:800;flex-shrink:0;letter-spacing:.3px}
+.src-dn{background:#EFF6FF;color:var(--info-b)}
+.src-pp{background:#FFF7ED;color:#C2410C}
+.src-nar{background:#F0FDF4;color:var(--green)}
+
+/* toggles */
+.toggle-row{display:flex;align-items:center;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border)}
+.toggle-row:last-child{border-bottom:none}
+.toggle-label{font-size:13px}
+.toggle-label small{display:block;font-size:11px;color:var(--muted);margin-top:1px}
+.toggle{position:relative;width:34px;height:19px;flex-shrink:0}
+.toggle input{opacity:0;width:0;height:0}
+.toggle-track{position:absolute;inset:0;border-radius:9px;background:var(--border);cursor:pointer;transition:background .2s}
+.toggle input:checked+.toggle-track{background:var(--blue)}
+.toggle-track::after{content:'';position:absolute;width:15px;height:15px;background:#fff;border-radius:50%;top:2px;left:2px;transition:transform .2s;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.toggle input:checked+.toggle-track::after{transform:translateX(15px)}
+
+/* buttons */
+.btn{padding:6px 14px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid transparent;transition:all .15s;white-space:nowrap;font-family:inherit}
+.btn-primary{background:var(--blue);color:#fff}
+.btn-primary:hover{background:#1E5F9A}
+.btn-secondary{background:var(--surface);color:var(--navy);border-color:var(--border)}
+.btn-secondary:hover{background:var(--bg)}
+.btn-danger{background:#FEF2F2;color:var(--red);border-color:#FECACA}
+.btn-sm{padding:4px 9px;font-size:11px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* stats */
+.stat-row{display:flex;gap:8px}
+.stat{flex:1;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;text-align:center}
+.stat-val{font-size:20px;font-weight:700;color:var(--navy)}
+.stat-lbl{font-size:10px;color:var(--muted);margin-top:1px;text-transform:uppercase;letter-spacing:.3px}
+
+/* toast */
+.toast-area{position:fixed;top:60px;right:14px;z-index:200;display:flex;flex-direction:column;gap:6px}
+.toast{background:var(--navy);color:#fff;padding:9px 14px;border-radius:7px;font-size:12px;box-shadow:0 4px 12px rgba(0,0,0,.15);animation:tin .2s ease;max-width:280px}
+.toast.err{background:var(--red)}.toast.ok{background:var(--green)}
+@keyframes tin{from{transform:translateX(16px);opacity:0}to{transform:none;opacity:1}}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid var(--border);border-top-color:var(--blue);border-radius:50%;animation:sp .6s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* mode tabs */
+.topbar-center{display:flex;gap:3px}
+.tab-btn{padding:5px 18px;border-radius:6px;border:1px solid rgba(255,255,255,.18);background:transparent;color:rgba(255,255,255,.65);font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;font-family:inherit}
+.tab-btn.active{background:rgba(255,255,255,.18);color:#fff;border-color:rgba(255,255,255,.35)}
+.tab-btn:hover:not(.active){background:rgba(255,255,255,.08);color:#fff}
+
+/* staff list */
+.staff-item{padding:9px 12px;border-bottom:1px solid var(--border);cursor:pointer;display:flex;align-items:center;gap:9px;transition:background .1s}
+.staff-item:hover{background:#F0F4FA}
+.staff-item.selected{background:#E8F0FB;border-left:3px solid var(--blue)}
+.staff-item.inactive{opacity:.5}
+.role-badge{font-size:10px;font-weight:700;padding:2px 7px;border-radius:8px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;flex-shrink:0}
+.role-admin{background:#FEE2E2;color:#991B1B}
+.role-sales_manager{background:#FEF3C7;color:#B45309}
+.role-office_coordinator{background:#EFF6FF;color:#1D4ED8}
+
+/* modal */
+.modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:300;align-items:center;justify-content:center}
+.modal-overlay.open{display:flex}
+.modal{background:var(--surface);border-radius:12px;width:440px;max-width:96vw;box-shadow:0 20px 60px rgba(0,0,0,.2);overflow:hidden}
+.modal-head{padding:14px 18px;border-bottom:1px solid var(--border);font-weight:700;font-size:14px;color:var(--navy);display:flex;justify-content:space-between;align-items:center}
+.modal-body{padding:18px;display:flex;flex-direction:column;gap:10px}
+.modal-foot{padding:12px 18px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:7px}
+
+.wa-tabs{display:flex;gap:3px;flex-wrap:wrap}
+.wa-panel{display:none}
+.wa-panel.active{display:block}
+.wa-wrap{max-width:1000px;margin:0 auto;padding:24px 28px}
+.wa-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.wa-head p{font-size:13px;color:var(--muted);line-height:1.6;max-width:720px}
+.wa-actions{display:flex;gap:6px;flex-wrap:wrap}
+.cfg-row{padding:14px 16px;border-bottom:1px solid var(--border)}
+.cfg-row:last-child{border-bottom:none}
+.cfg-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:6px}
+.cfg-label{font-weight:700;font-size:13px;color:var(--navy)}
+.cfg-key{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--muted)}
+.cfg-desc{font-size:12px;color:var(--muted);margin-bottom:6px}
+.cfg-row input[type=text],.cfg-row input[type=password],.cfg-row textarea{width:100%;padding:7px 10px;border:1px solid var(--border);border-radius:7px;font:inherit;font-size:13px;background:var(--surface)}
+.cfg-row textarea{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.cfg-meta{font-size:11px;color:var(--muted);margin-top:4px}
+.cfg-status{font-size:11px;font-weight:600}
+.cfg-status.ok{color:var(--ok-t)}.cfg-status.err{color:var(--red)}
+.st-table{width:100%;border-collapse:collapse;font-size:13px}
+.st-table th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);padding:9px 12px;border-bottom:1px solid var(--border);background:var(--bg)}
+.st-table td{padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:top}
+.st-table tr.inactive td{opacity:.55}
+.denied{max-width:460px;margin:80px auto;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:28px;text-align:center}
+.denied h2{color:var(--navy);font-size:18px;margin-bottom:8px}
+.denied p{color:var(--muted);font-size:13px;margin-bottom:14px}
+.topbar a.top-link{color:rgba(255,255,255,.8);font-size:12px;text-decoration:none;border:1px solid rgba(255,255,255,.25);padding:4px 10px;border-radius:6px}
+.topbar a.top-link:hover{color:#fff;border-color:rgba(255,255,255,.5)}
+@media (max-width:760px){
+  .topbar{height:auto;flex-wrap:wrap;padding:8px 12px;gap:8px}
+  .wa-wrap{padding:16px 12px}
+  .st-table .hide-sm{display:none}
+}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="topbar-logo">ACC</span>
+    <span class="topbar-title">Workshop Admin</span>
+  </div>
+  <div class="wa-tabs" id="wa-tabs" style="display:none">
+    <button class="tab-btn active" data-tab="config" onclick="switchTab('config')">System Config</button>
+    <button class="tab-btn" data-tab="staff" onclick="switchTab('staff')">Staff</button>
+    <button class="tab-btn" data-tab="tools" onclick="switchTab('tools')">Tools &amp; Links</button>
+    <button class="tab-btn" data-tab="invited" onclick="switchTab('invited')">Invited Users</button>
+  </div>
+  <div class="topbar-right">
+    <a class="top-link" href="./index.html">← Tools</a>
+    <a class="top-link" href="./feedback.html?tool=workshop">Feedback</a>
+  </div>
+</div>
+
+<div id="signin" style="display:none" class="denied">
+  <h2>Workshop Admin</h2>
+  <p>Sign in with your Adams Cameron Google account.</p>
+  <div id="g-signin-btn" style="display:flex;justify-content:center"></div>
+</div>
+
+<div id="denied" style="display:none" class="denied">
+  <h2>Admins only</h2>
+  <p>This page holds settings for the whole Workshop, so only admins can open it.</p>
+  <a class="btn btn-secondary" href="./index.html">← Back to Tools</a>
+</div>
+
+<div id="loading" style="padding:60px;text-align:center;color:var(--muted)">
+  <div class="spin" style="width:22px;height:22px;border-width:3px;margin:0 auto 8px"></div>Loading…
+</div>
+
+<!-- ── System Config ──────────────────────────────────────────────────── -->
+<div class="wa-panel" id="panel-config">
+  <div class="wa-wrap">
+    <div class="wa-head">
+      <p>Settings stored in the database (<code>system_config</code>) and used across the Workshop. A change takes effect right away — no redeploy. Leave a value empty to use the built-in default.</p>
+      <input type="search" id="cfg-search" placeholder="Search settings…" oninput="renderConfig()" style="min-width:220px;padding:7px 10px;border:1px solid var(--border);border-radius:7px;font:inherit">
+    </div>
+    <div class="card"><div class="card-body" style="padding:0" id="cfg-list">
+      <div style="padding:24px;text-align:center;color:var(--muted)"><div class="spin" style="width:22px;height:22px;border-width:3px;margin:0 auto 8px"></div>Loading…</div>
+    </div></div>
+  </div>
+</div>
+
+<!-- ── Staff ──────────────────────────────────────────────────────────── -->
+<div class="wa-panel" id="panel-staff">
+  <div class="wa-wrap">
+    <div class="wa-head">
+      <p>Everyone in the <code>staff</code> table, with the role that decides what they can open (Admin, Sales Manager, Office Coordinator) and their offices. To change someone's record, use <a href="./agent-master-form.html">Agent Records → Staff</a>.</p>
+      <div class="wa-actions">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)"><input type="checkbox" id="st-inactive" onchange="renderStaff()"> Show inactive</label>
+        <button class="btn btn-secondary btn-sm" onclick="loadStaff(true)">↻ Refresh</button>
+      </div>
+    </div>
+    <div class="card" style="overflow-x:auto"><table class="st-table">
+      <thead><tr><th>Name</th><th>Role</th><th class="hide-sm">Title</th><th class="hide-sm">Email</th><th>Offices</th></tr></thead>
+      <tbody id="st-body"><tr><td colspan="5" style="padding:24px;text-align:center;color:var(--muted)">Loading…</td></tr></tbody>
+    </table></div>
+  </div>
+</div>
+
+<!-- ── Tools & Links ──────────────────────────────────────────────────── -->
+<div class="wa-panel" id="panel-tools">
+  <div class="wa-wrap" style="padding-bottom:0">
+    <div class="wa-head" style="margin-bottom:0;justify-content:flex-end">
+      <button class="btn btn-secondary btn-sm" onclick="openNewTool()">+ Add Resource</button>
+    </div>
+  </div>
+<!-- Tools & Links Panel — the directory behind search, Agent Hub's menu and
+     More Tools cards, the checklist tool picker and the SMS assistants
+     (server: tools-directory-routes.js). Admins edit; other staff can view. -->
+<div id="tools-panel" style="display:none;padding:24px 28px">
+  <div style="max-width:960px;margin:0 auto">
+    <p style="font-size:13px;color:var(--muted);margin:0 0 14px;line-height:1.6">
+      Every Workshop tool and company resource shown in search, Agent Hub's menu and More Tools cards, the checklist tool picker and the text-message assistant.
+      A link changed here updates all of those, and existing checklist items that use it. Links are checked every night; broken ones are flagged here and emailed to John.
+    </p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+      <input type="search" id="tools-search" placeholder="Search name, link, description or tag…" oninput="renderTools()" style="flex:1;min-width:220px;padding:7px 10px;border:1px solid var(--border);border-radius:7px;font:inherit">
+      <select id="tools-kind" onchange="renderTools()" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;font:inherit">
+        <option value="">Tools and resources</option>
+        <option value="workshop">Workshop tools</option>
+        <option value="resource">Company resources</option>
+      </select>
+      <select id="tools-show" onchange="renderTools()" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;font:inherit">
+        <option value="">Everything</option>
+        <option value="broken">Broken links</option>
+        <option value="nolink">No link yet</option>
+        <option value="hidden">Hidden</option>
+      </select>
+    </div>
+    <div id="tools-summary" style="font-size:12px;color:var(--muted);margin-bottom:10px"></div>
+    <div id="tools-groups">
+      <div style="padding:24px;text-align:center;color:var(--muted)">
+        <div class="spin" style="width:22px;height:22px;border-width:3px;margin:0 auto 8px"></div>Loading…
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ── Invited Users ──────────────────────────────────────────────────── -->
+<div class="wa-panel" id="panel-invited">
+  <div class="wa-wrap" style="padding-bottom:0">
+    <div class="wa-head" style="margin-bottom:0;justify-content:flex-end">
+      <div class="wa-actions">
+        <button class="btn btn-secondary btn-sm" onclick="openInvite()">+ Invite person</button>
+        <button class="btn btn-secondary btn-sm" onclick="openOrg()">+ Organization</button>
+      </div>
+    </div>
+  </div>
+<!-- Invited Users Panel (admins) — outside people invited to selected tools
+     (server: partner-access.js /partner/admin/*, tool list: invite-tools.js).
+     Sign-in is an emailed link to partner.html; usage comes from
+     guest_access_log. -->
+<div id="invited-panel" style="display:none;padding:24px 28px">
+  <div style="max-width:1000px;margin:0 auto">
+    <p style="font-size:13px;color:var(--muted);margin:0 0 14px;line-height:1.6">
+      People outside Adams Cameron you've invited to use selected tools. They sign in with an emailed link at
+      <b>johnadams.org/partner.html</b> and see only the tools ticked for them, branded for their organization, until the end date.
+      Turning someone off or signing them out takes effect within a minute.
+    </p>
+    <div class="card" style="margin-bottom:18px">
+      <div class="card-head">Invited people</div>
+      <div class="card-body" style="padding:0" id="invited-people">
+        <div style="padding:24px;text-align:center;color:var(--muted)"><div class="spin" style="width:22px;height:22px;border-width:3px;margin:0 auto 8px"></div>Loading…</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head">Organizations</div>
+      <div class="card-body" style="padding:0" id="invited-orgs"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="invite-modal">
+  <div class="modal" style="width:520px">
+    <div class="modal-head"><span id="invite-modal-title">Invite person</span> <button onclick="closeInvite()" style="background:none;border:none;cursor:pointer;font-size:16px;color:var(--muted)">✕</button></div>
+    <div class="modal-body">
+      <div class="fg">
+        <div class="field"><label>Name</label><input type="text" id="iv-name" placeholder="First Last"></div>
+        <div class="field"><label>Email</label><input type="email" id="iv-email" placeholder="name@company.com"></div>
+      </div>
+      <div class="field"><label>Organization</label><select id="iv-org"></select><span class="field-hint">Brands the tools (their company name, state and services). Add one with “+ Organization”.</span></div>
+      <div class="field"><label>Tools</label><div id="iv-tools" style="display:flex;flex-direction:column;gap:5px;padding-top:2px"></div></div>
+      <div class="fg">
+        <div class="field"><label>Access ends</label><input type="date" id="iv-expires"><span class="field-hint">Leave blank for ongoing access.</span></div>
+        <div class="field" style="display:flex;align-items:flex-end;padding-bottom:6px">
+          <label style="display:flex;align-items:center;gap:6px;font-weight:400;text-transform:none;letter-spacing:0;font-size:13px;color:var(--text)"><input type="checkbox" id="iv-active" checked> Access on</label>
+        </div>
+      </div>
+      <div class="field"><label>Note (staff only)</label><textarea id="iv-note" rows="2" style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--border);border-radius:7px;box-sizing:border-box" placeholder="Why they're invited, who asked…"></textarea></div>
+      <label style="display:flex;align-items:center;gap:6px;font-size:13px"><input type="checkbox" id="iv-send" checked> Email them a sign-in link now</label>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" onclick="closeInvite()">Cancel</button>
+      <button class="btn btn-primary" id="iv-save-btn" onclick="saveInvite()">Invite</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="org-modal">
+  <div class="modal" style="width:620px;max-height:92vh;display:flex;flex-direction:column">
+    <div class="modal-head"><span id="org-modal-title">Add organization</span> <button onclick="closeOrg()" style="background:none;border:none;cursor:pointer;font-size:16px;color:var(--muted)">✕</button></div>
+    <div class="modal-body" style="overflow:auto">
+      <div class="fg">
+        <div class="field"><label>Name</label><input type="text" id="og-name" placeholder="Terrie O'Connor Realtors"></div>
+        <div class="field"><label>Short name</label><input type="text" id="og-short" placeholder="TOCR"></div>
+      </div>
+      <div class="fg">
+        <div class="field"><label>State</label><input type="text" id="og-state" placeholder="New Jersey"></div>
+        <div class="field"><label>Daily limit per person per tool</label><input type="number" id="og-cap" min="1" max="200" value="25"></div>
+      </div>
+      <div class="field"><label>Market area</label><input type="text" id="og-market" placeholder="Counties or cities they work in"></div>
+      <div class="field"><label>License lookup (for the audit's compliance check)</label><input type="text" id="og-license" placeholder="State real estate commission licensee search"></div>
+      <div class="field"><label>About (one line for the recruiting prompt)</label><input type="text" id="og-about"></div>
+      <div class="field"><label>“Why this company” points (they can edit these in Recruiting Prep)</label><textarea id="og-values" rows="5" style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--border);border-radius:7px;box-sizing:border-box"></textarea></div>
+      <div class="field"><label>Services catalog (JSON list)</label><textarea id="og-catalog" rows="4" style="width:100%;font:12px/1.4 monospace;padding:8px 10px;border:1px solid var(--border);border-radius:7px;box-sizing:border-box" placeholder='[{"name": "...", "kind": "service", "description": "...", "tags": []}]'></textarea><span class="field-hint">What Recruiting Prep may recommend for them, in place of our Workshop catalog. Leave as [] if none.</span></div>
+      <div class="fg">
+        <div class="field"><label>Logo URL (white on transparent)</label><input type="text" id="og-logo" placeholder="https://…/logo.png"></div>
+        <div class="field"><label>Short code</label><input type="text" id="og-slug" placeholder="tocr"><span class="field-hint">Set from the name if blank.</span></div>
+      </div>
+      <label style="display:flex;align-items:center;gap:6px;font-size:13px"><input type="checkbox" id="og-active" checked> Active (turning it off stops everyone in it)</label>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" onclick="closeOrg()">Cancel</button>
+      <button class="btn btn-primary" id="og-save-btn" onclick="saveOrg()">Add organization</button>
+    </div>
+  </div>
+</div>
+
+<!-- Tools & Links edit modal -->
+<div class="modal-overlay" id="tool-modal">
+  <div class="modal" style="max-width:600px;width:100%;max-height:92vh;display:flex;flex-direction:column">
+    <div class="modal-head"><span id="tool-modal-title">Edit</span> <button onclick="closeToolModal()" style="background:none;border:none;cursor:pointer;font-size:16px;color:var(--muted)">✕</button></div>
+    <div class="modal-body" style="overflow:auto">
+      <div class="fg">
+        <div class="field"><label>Name</label><input type="text" id="td-name"></div>
+        <div class="field"><label>Short name <span style="font-weight:400;color:var(--muted)">(Agent Hub menu)</span></label><input type="text" id="td-short-name" placeholder="Optional"></div>
+      </div>
+      <div class="field">
+        <label>Link</label>
+        <input type="text" id="td-url" placeholder="https://…">
+        <div id="td-url-note" style="font-size:11px;color:var(--muted);margin-top:4px"></div>
+      </div>
+      <div class="field"><label>Description</label><textarea id="td-description" rows="3" style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--border);border-radius:7px;box-sizing:border-box"></textarea></div>
+      <div class="field"><label>Search tags <span style="font-weight:400;color:var(--muted)">(comma-separated)</span></label><input type="text" id="td-tags"></div>
+      <div class="fg">
+        <div class="field"><label>Icon</label><input type="text" id="td-icon" placeholder="e.g. 📣" maxlength="16"></div>
+        <div class="field"><label>Order</label><input type="number" id="td-sort-order"></div>
+      </div>
+      <label style="display:flex;align-items:center;gap:6px;font-weight:400;font-size:13px"><input type="checkbox" id="td-active"> Shown (untick to hide it everywhere)</label>
+      <label style="display:flex;align-items:center;gap:6px;font-weight:400;font-size:13px"><input type="checkbox" id="td-manager-only"> Staff only — left out of search for agents</label>
+      <div style="border-top:1px solid var(--border);padding-top:10px;margin-top:4px;font-weight:700;font-size:12px;color:var(--navy)">Agent Hub</div>
+      <div class="fg">
+        <div class="field">
+          <label>Menu section</label>
+          <select id="td-hub-category">
+            <option value="">Not in the menu</option>
+            <option>Find New Prospects</option>
+            <option>Listing Marketing</option>
+            <option>Maintain Relationships</option>
+            <option>Learn and Find Help</option>
+            <option>Office and Operations</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Who sees it in the menu</label>
+          <select id="td-hub-access">
+            <option value="everyone">Everyone</option>
+            <option value="staff">Staff</option>
+            <option value="manager">Managers and admins</option>
+          </select>
+        </div>
+      </div>
+      <label style="display:flex;align-items:center;gap:6px;font-weight:400;font-size:13px"><input type="checkbox" id="td-hub-more-tools"> Show as a More Tools card</label>
+      <div id="td-history-wrap" style="border-top:1px solid var(--border);padding-top:10px;margin-top:4px">
+        <div style="font-weight:700;font-size:12px;color:var(--navy);margin-bottom:6px">Change history</div>
+        <div id="td-history" style="font-size:12px;color:var(--muted)"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn btn-secondary" onclick="closeToolModal()">Cancel</button>
+      <button class="btn btn-primary" id="td-save-btn" onclick="saveTool()">Save Changes</button>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="toast-area" id="toasts"></div>
+
+<script>
+const PROXY_URL = Auth.API;
+const H = () => Auth.headers();
+let USER_ROLE = null;
+
+function esc(s){return (s==null?'':String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function toast(msg,type){const a=document.getElementById('toasts');const el=document.createElement('div');el.className=`toast${type?' '+type:''}`;el.textContent=msg;a.appendChild(el);setTimeout(()=>el.remove(),3500)}
+const fmtDay = d => d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+
+// ── Sign-in and the admin check ─────────────────────────────────────────────
+Auth.ready({
+  tool: 'Workshop Admin',
+  button: document.getElementById('g-signin-btn'),
+  onSignInNeeded: () => {
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('signin').style.display = '';
+  },
+}).then(async () => {
+  document.getElementById('signin').style.display = 'none';
+  try {
+    const r = await fetch(`${PROXY_URL}/staff/me`, { headers: H() });
+    const d = r.ok ? await r.json() : {};
+    USER_ROLE = d.role || null;
+  } catch (e) { USER_ROLE = null; }
+  document.getElementById('loading').style.display = 'none';
+  if (USER_ROLE !== 'admin') { document.getElementById('denied').style.display = ''; return; }
+  document.getElementById('wa-tabs').style.display = '';
+  const want = new URLSearchParams(location.search).get('tab') || (location.hash || '').slice(1);
+  switchTab(['config', 'staff', 'tools', 'invited'].includes(want) ? want : 'config');
+});
+
+// ── Tabs ────────────────────────────────────────────────────────────────────
+function switchTab(tab) {
+  document.querySelectorAll('#wa-tabs .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.wa-panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + tab));
+  // The copied Tools & Links / Invited Users panels start hidden; show them inside their tab.
+  if (tab === 'tools')   document.getElementById('tools-panel').style.display = 'block';
+  if (tab === 'invited') document.getElementById('invited-panel').style.display = 'block';
+  history.replaceState(null, '', '#' + tab);
+  if (tab === 'config')  loadConfig();
+  if (tab === 'staff')   loadStaff();
+  if (tab === 'tools')   loadTools();
+  if (tab === 'invited') loadInvited();
+}
+
+// ── System Config ───────────────────────────────────────────────────────────
+let CFG = [], _cfgLoaded = false;
+async function loadConfig(force) {
+  if (_cfgLoaded && !force) { renderConfig(); return; }
+  try {
+    const r = await fetch(`${PROXY_URL}/admin/config`, { headers: H() });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'HTTP ' + r.status);
+    CFG = await r.json();
+    _cfgLoaded = true;
+    renderConfig();
+  } catch (e) {
+    document.getElementById('cfg-list').innerHTML = `<div style="padding:24px;text-align:center;color:var(--muted)">Couldn't load the settings: ${esc(e.message)}</div>`;
+  }
+}
+
+function renderConfig() {
+  const q = document.getElementById('cfg-search').value.trim().toLowerCase();
+  const rows = CFG.filter(c => !q || [c.key, c.label, c.description].filter(Boolean).join(' ').toLowerCase().includes(q));
+  document.getElementById('cfg-list').innerHTML = rows.map(c => {
+    const v = c.value == null ? '' : String(c.value);
+    const long = v.length > 90 || v.includes('\n') || /prompt|context|philosophy|template|letter|points|catalog/.test(c.key);
+    const id = 'cfg_' + c.key;
+    const input = long
+      ? `<textarea id="${esc(id)}" rows="${Math.min(16, Math.max(4, v.split('\n').length + 1))}">${esc(v)}</textarea>`
+      : `<input type="${c.is_sensitive ? 'password' : 'text'}" id="${esc(id)}" value="${esc(v)}" autocomplete="off">`;
+    return `<div class="cfg-row">
+      <div class="cfg-top">
+        <div><div class="cfg-label">${esc(c.label || c.key)}${c.is_sensitive ? ' <span class="badge badge-issue">Sensitive</span>' : ''}</div><div class="cfg-key">${esc(c.key)}</div></div>
+        <div style="display:flex;gap:8px;align-items:center;flex-shrink:0">
+          <span class="cfg-status" id="st_${esc(c.key)}"></span>
+          ${c.is_sensitive && !long ? `<button class="btn btn-secondary btn-sm" onclick="const i=document.getElementById('${esc(id)}');i.type=i.type==='password'?'text':'password'">Show</button>` : ''}
+          <button class="btn btn-primary btn-sm" onclick="saveConfig('${esc(c.key)}')">Save</button>
+        </div>
+      </div>
+      ${c.description ? `<div class="cfg-desc">${esc(c.description)}</div>` : ''}
+      ${input}
+      <div class="cfg-meta">${c.updated_at ? 'Last changed ' + esc(fmtDay(c.updated_at)) : 'Never changed'}</div>
+    </div>`;
+  }).join('') || `<div style="padding:24px;text-align:center;color:var(--muted)">Nothing matches.</div>`;
+}
+
+async function saveConfig(key) {
+  const el = document.getElementById('cfg_' + key);
+  const st = document.getElementById('st_' + key);
+  st.className = 'cfg-status'; st.textContent = 'Saving…';
+  try {
+    const r = await fetch(`${PROXY_URL}/admin/config/${encodeURIComponent(key)}`, {
+      method: 'PUT', headers: H(), body: JSON.stringify({ value: el.value }),
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
+    const row = CFG.find(c => c.key === key);
+    if (row) { row.value = el.value; row.updated_at = d.config?.updated_at || new Date().toISOString(); }
+    st.className = 'cfg-status ok'; st.textContent = '✓ Saved';
+    setTimeout(() => { if (st.textContent === '✓ Saved') st.textContent = ''; }, 3000);
+  } catch (e) {
+    st.className = 'cfg-status err'; st.textContent = e.message;
+  }
+}
+
+// ── Staff ───────────────────────────────────────────────────────────────────
+let STAFF = [], _staffLoaded = false;
+const ROLE_LABELS = { admin: 'Admin', sales_manager: 'Sales Manager', office_coordinator: 'Office Coordinator' };
+async function loadStaff(force) {
+  if (_staffLoaded && !force) { renderStaff(); return; }
+  try {
+    const r = await fetch(`${PROXY_URL}/admin/staff`, { headers: H() });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'HTTP ' + r.status);
+    STAFF = await r.json();
+    _staffLoaded = true;
+    renderStaff();
+  } catch (e) {
+    document.getElementById('st-body').innerHTML = `<tr><td colspan="5" style="padding:24px;text-align:center;color:var(--muted)">Couldn't load staff: ${esc(e.message)}</td></tr>`;
+  }
+}
+
+function renderStaff() {
+  const showInactive = document.getElementById('st-inactive').checked;
+  const rows = STAFF.filter(s => showInactive || s.active);
+  document.getElementById('st-body').innerHTML = rows.map(s => `
+    <tr class="${s.active ? '' : 'inactive'}">
+      <td><strong style="color:var(--navy)">${esc(s.last_name)}, ${esc(s.first_name)}</strong>${s.active ? '' : ' <span class="badge badge-inactive">Inactive</span>'}${s.is_coach ? ' <span class="badge badge-office">Coach</span>' : ''}</td>
+      <td><span class="role-badge role-${esc(s.role)}">${esc(ROLE_LABELS[s.role] || s.role || '—')}</span></td>
+      <td class="hide-sm" style="font-size:12px">${esc(s.title || '—')}</td>
+      <td class="hide-sm" style="font-size:12px">${esc(s.email)}</td>
+      <td style="font-size:12px">${esc((s.offices || []).map(o => o && o.name ? o.name : o).join(', ') || '—')}</td>
+    </tr>`).join('') || `<tr><td colspan="5" style="padding:24px;text-align:center;color:var(--muted)">No staff.</td></tr>`;
+}
+
+// ── Tools & Links tab ─────────────────────────────────────────────────────────
+// The Tools & Links directory (server: tools-directory-routes.js). Admins edit;
+// other staff can look. A Workshop page's own address comes from the code and
+// can't be changed here (urlEditable is false for those); outside tools (e.g.
+// MLS Magic) and company resources can.
+let allTools = [], _toolsLoaded = false, editingToolId = null;
+const TOOL_FIELD_LABELS = {
+  name: 'Name', short_name: 'Short name', description: 'Description', url: 'Link', tags: 'Tags', icon: 'Icon',
+  manager_only: 'Staff only', active: 'Shown', sort_order: 'Order', hub_sidebar_category: 'Agent Hub menu section',
+  hub_sidebar_access: 'Agent Hub menu visibility', hub_more_tools: 'More Tools card',
+};
+
+async function loadTools(force) {
+  if (_toolsLoaded && !force) { renderTools(); return; }
+  try {
+    const r = await fetch(`${PROXY_URL}/tools-directory/admin`, { headers: H() });
+    if (!r.ok) { const e = await r.json().catch(() => ({})); throw new Error(e.error || 'HTTP ' + r.status); }
+    allTools = await r.json();
+    _toolsLoaded = true;
+    renderTools();
+  } catch (e) {
+    document.getElementById('tools-groups').innerHTML = `<div style="padding:24px;text-align:center;color:var(--muted)">Failed to load Tools &amp; Links: ${esc(e.message)}</div>`;
+  }
+}
+
+function fmtToolDate(iso) {
+  if (!iso) return '';
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function toolLinkStatusHtml(t) {
+  if (!t.url) return `<span class="badge badge-issue">No link yet</span>`;
+  if (/^mailto:/i.test(t.url)) return '';
+  if (t.linkStatus === 'broken') {
+    return `<span class="badge badge-missing" title="${esc(t.linkError || '')}">Broken since ${esc(fmtToolDate(t.linkBrokenSince))}${t.linkError ? ' · ' + esc(t.linkError) : ''}</span>`;
+  }
+  if (t.linkStatus === 'ok') return `<span class="badge badge-active" title="Checked ${esc(fmtToolDate(t.linkCheckedAt))}">Working</span>`;
+  return `<span class="badge badge-inactive">Not checked yet</span>`;
+}
+
+function renderTools() {
+  const q = document.getElementById('tools-search').value.trim().toLowerCase();
+  const kind = document.getElementById('tools-kind').value;
+  const show = document.getElementById('tools-show').value;
+  const isAdmin = USER_ROLE === 'admin';
+  const rows = allTools.filter(t => {
+    if (kind && t.kind !== kind) return false;
+    if (show === 'broken' && t.linkStatus !== 'broken') return false;
+    if (show === 'nolink' && t.url) return false;
+    if (show === 'hidden' && t.active) return false;
+    if (!q) return true;
+    return [t.name, t.shortName, t.url, t.description, ...(t.tags || [])].filter(Boolean).join(' ').toLowerCase().includes(q);
+  });
+
+  const broken = allTools.filter(t => t.active && t.linkStatus === 'broken').length;
+  const noLink = allTools.filter(t => t.active && !t.url).length;
+  document.getElementById('tools-summary').innerHTML =
+    `${allTools.length} entries` +
+    (broken ? ` · <a href="#" onclick="document.getElementById('tools-show').value='broken';renderTools();return false" style="color:var(--miss-t);font-weight:600">${broken} broken link${broken === 1 ? '' : 's'}</a>` : ' · no broken links') +
+    (noLink ? ` · <a href="#" onclick="document.getElementById('tools-show').value='nolink';renderTools();return false">${noLink} without a link yet</a>` : '');
+
+  const group = (label, list) => !list.length ? '' : `
+    <div class="card" style="margin-bottom:18px">
+      <div class="card-head">${esc(label)} (${list.length})</div>
+      <div class="card-body" style="padding:0">
+        ${list.map(t => `
+          <div style="padding:11px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:flex-start;gap:12px${t.active ? '' : ';opacity:.6'}">
+            <div style="display:flex;gap:10px;align-items:flex-start;min-width:0">
+              <div style="width:28px;text-align:center;font-size:18px;flex-shrink:0">${esc(t.icon || '')}</div>
+              <div style="min-width:0">
+                <div style="font-weight:700;font-size:13px;color:var(--navy)">
+                  ${esc(t.name)}
+                  ${!t.active ? '<span class="badge badge-inactive" style="margin-left:6px">Hidden</span>' : ''}
+                  ${t.managerOnly ? '<span class="badge badge-office" style="margin-left:6px">Staff only</span>' : ''}
+                  ${t.hubSidebarCategory ? `<span class="badge badge-inactive" style="margin-left:6px" title="Agent Hub menu">Menu: ${esc(t.hubSidebarCategory)}</span>` : ''}
+                  ${t.hubMoreTools ? '<span class="badge badge-inactive" style="margin-left:6px">More Tools card</span>' : ''}
+                </div>
+                <div style="font-size:12px;margin-top:3px;word-break:break-all">
+                  ${t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener" style="color:var(--muted)">${esc(t.url)}</a>` : ''}
+                  ${toolLinkStatusHtml(t)}
+                </div>
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;flex-shrink:0">
+              ${isAdmin && t.url && !/^mailto:/i.test(t.url) ? `<button class="btn btn-secondary btn-sm" onclick="checkToolLink(${t.id}, this)">Check</button>` : ''}
+              <button class="btn btn-secondary btn-sm" onclick="openEditTool(${t.id})">${isAdmin ? 'Edit' : 'View'}</button>
+            </div>
+          </div>`).join('')}
+      </div>
+    </div>`;
+
+  const html = group('Workshop tools', rows.filter(t => t.kind === 'workshop')) + group('Company resources', rows.filter(t => t.kind === 'resource'));
+  document.getElementById('tools-groups').innerHTML = html || `<div style="padding:24px;text-align:center;color:var(--muted)">Nothing matches.</div>`;
+}
+
+function fillToolForm(t) {
+  const set = (id, v) => { document.getElementById(id).value = v ?? ''; };
+  set('td-name', t.name);
+  set('td-short-name', t.shortName);
+  set('td-url', t.url);
+  set('td-description', t.description);
+  set('td-tags', (t.tags || []).join(', '));
+  set('td-icon', t.icon);
+  set('td-sort-order', t.sortOrder);
+  set('td-hub-category', t.hubSidebarCategory || '');
+  set('td-hub-access', t.hubSidebarAccess || 'everyone');
+  document.getElementById('td-active').checked = t.active !== false;
+  document.getElementById('td-manager-only').checked = !!t.managerOnly;
+  document.getElementById('td-hub-more-tools').checked = !!t.hubMoreTools;
+
+  const urlInput = document.getElementById('td-url');
+  urlInput.disabled = t.urlEditable === false;
+  document.getElementById('td-url-note').textContent = t.urlEditable === false
+    ? "This is a Workshop page — its address comes from the page itself and can't be changed here."
+    : 'https://… for a website, or mailto:name@adamscameron.com for an email contact. Leave blank if there is no link yet.';
+
+  const isAdmin = USER_ROLE === 'admin';
+  document.querySelectorAll('#tool-modal input, #tool-modal select, #tool-modal textarea').forEach(el => {
+    if (el.id !== 'td-url') el.disabled = !isAdmin;
+    else if (!isAdmin) el.disabled = true;
+  });
+  document.getElementById('td-save-btn').style.display = isAdmin ? '' : 'none';
+}
+
+function openEditTool(id) {
+  const t = allTools.find(x => x.id === id);
+  if (!t) return;
+  editingToolId = id;
+  document.getElementById('tool-modal-title').textContent = `${t.kind === 'workshop' ? 'Workshop tool' : 'Company resource'}: ${t.name}`;
+  document.getElementById('td-save-btn').textContent = 'Save Changes';
+  fillToolForm(t);
+  document.getElementById('td-history-wrap').style.display = '';
+  document.getElementById('td-history').textContent = 'Loading…';
+  document.getElementById('tool-modal').classList.add('open');
+  loadToolHistory(id);
+}
+
+function openNewTool() {
+  editingToolId = null;
+  document.getElementById('tool-modal-title').textContent = 'Add Company Resource';
+  document.getElementById('td-save-btn').textContent = 'Add Resource';
+  fillToolForm({ kind: 'resource', urlEditable: true, active: true, hubSidebarAccess: 'everyone' });
+  document.getElementById('td-sort-order').value = '';
+  document.getElementById('td-history-wrap').style.display = 'none';
+  document.getElementById('tool-modal').classList.add('open');
+}
+
+function closeToolModal() { document.getElementById('tool-modal').classList.remove('open'); }
+
+function fmtToolValue(field, v) {
+  if (v == null || v === '') return '(blank)';
+  if (Array.isArray(v)) return v.length ? v.join(', ') : '(none)';
+  if (typeof v === 'boolean') return v ? 'yes' : 'no';
+  return String(v);
+}
+
+async function loadToolHistory(id) {
+  const el = document.getElementById('td-history');
+  try {
+    const r = await fetch(`${PROXY_URL}/tools-directory/admin/${id}/history`, { headers: H() });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const rows = await r.json();
+    if (editingToolId !== id) return;
+    el.innerHTML = rows.length ? rows.map(h => `
+      <div style="padding:5px 0;border-bottom:1px solid var(--border)">
+        <div><strong style="color:var(--navy)">${esc(fmtToolDate(h.changed_at))}</strong> · ${esc(h.changed_by || 'unknown')}${h.action === 'created' ? ' · added' : ''}</div>
+        ${Object.entries(h.changes || {}).map(([f, c]) => `<div>${esc(TOOL_FIELD_LABELS[f] || f)}: ${esc(fmtToolValue(f, c.from))} → ${esc(fmtToolValue(f, c.to))}</div>`).join('')}
+      </div>`).join('') : 'No changes yet — this is the list as it was set up.';
+  } catch (e) {
+    el.textContent = "Couldn't load the history: " + e.message;
+  }
+}
+
+async function saveTool() {
+  const val = (id) => document.getElementById(id).value.trim();
+  const body = {
+    name: val('td-name'),
+    short_name: val('td-short-name') || null,
+    description: val('td-description') || null,
+    tags: val('td-tags'),
+    icon: val('td-icon') || null,
+    manager_only: document.getElementById('td-manager-only').checked,
+    active: document.getElementById('td-active').checked,
+    hub_sidebar_category: val('td-hub-category') || null,
+    hub_sidebar_access: val('td-hub-access'),
+    hub_more_tools: document.getElementById('td-hub-more-tools').checked,
+  };
+  if (val('td-sort-order') !== '') body.sort_order = parseInt(val('td-sort-order'), 10);
+  if (!document.getElementById('td-url').disabled) body.url = val('td-url') || null;
+  if (!body.name) { alert('Name is required.'); return; }
+
+  const btn = document.getElementById('td-save-btn');
+  btn.disabled = true;
+  try {
+    const r = await fetch(
+      editingToolId ? `${PROXY_URL}/tools-directory/admin/${editingToolId}` : `${PROXY_URL}/tools-directory/admin`,
+      { method: editingToolId ? 'PUT' : 'POST', headers: H(), body: JSON.stringify(body) }
+    );
+    const saved = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(saved.error || 'HTTP ' + r.status);
+    const idx = allTools.findIndex(x => x.id === saved.id);
+    if (idx >= 0) allTools[idx] = saved; else allTools.push(saved);
+    allTools.sort((a, b) => (a.sortOrder - b.sortOrder) || a.name.localeCompare(b.name));
+    closeToolModal();
+    renderTools();
+    const linkNote = saved.linkStatus === 'broken' ? ` — but the link isn't working (${saved.linkError || 'no answer'})` : '';
+    toast((editingToolId ? 'Saved' : 'Resource added') + linkNote, saved.linkStatus === 'broken' ? 'err' : 'ok');
+  } catch (e) {
+    toast('Error: ' + e.message, 'err');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function checkToolLink(id, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
+  try {
+    const r = await fetch(`${PROXY_URL}/tools-directory/admin/${id}/check`, { method: 'POST', headers: H() });
+    const saved = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(saved.error || 'HTTP ' + r.status);
+    const idx = allTools.findIndex(x => x.id === id);
+    if (idx >= 0) allTools[idx] = saved;
+    renderTools();
+    toast(saved.linkStatus === 'broken' ? `${saved.name}: not working (${saved.linkError || 'no answer'})` : `${saved.name}: working`, saved.linkStatus === 'broken' ? 'err' : 'ok');
+  } catch (e) {
+    toast('Error: ' + e.message, 'err');
+    if (btn) { btn.disabled = false; btn.textContent = 'Check'; }
+  }
+}
+
+// ── Invited Users tab (admins) ───────────────────────────────────────────────
+// Outside people invited to selected tools: server partner-access.js
+// (/partner/admin/*), tool list from invite-tools.js, usage from
+// guest_access_log.
+let INV = { tools: [], organizations: [], people: [] }, editingInviteEmail = null, editingOrgId = null;
+
+async function loadInvited() {
+  try {
+    const r = await fetch(`${PROXY_URL}/partner/admin/overview`, { headers: H() });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
+    INV = d;
+    renderInvited();
+  } catch (e) {
+    document.getElementById('invited-people').innerHTML = `<div style="padding:24px;text-align:center;color:var(--muted)">Couldn't load invited users: ${esc(e.message)}</div>`;
+  }
+}
+
+const invDate = d => d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+// The end date as YYYY-MM-DD in Eastern time (the server stores the end of that day, Eastern).
+const invDay = d => d ? new Date(d).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }) : null;
+const invToolName = k => (INV.tools.find(t => t.key === k) || { name: k }).name;
+
+function renderInvited() {
+  const orgName = id => (INV.organizations.find(o => o.id === id) || {}).name || '—';
+  const now = Date.now();
+  const people = INV.people.map(p => {
+    const ended = p.expires_at && new Date(p.expires_at).getTime() < now;
+    const status = !p.active ? '<span class="badge badge-inactive">Off</span>'
+      : ended ? '<span class="badge badge-inactive">Ended</span>' : '<span class="badge badge-active">Active</span>';
+    const u = p.usage || { runs: {} };
+    const runs = Object.entries(u.runs || {}).map(([k, r]) => `${esc(invToolName(k))}: ${r.last30} in 30 days, ${r.total} total`).join('<br>') || 'No runs yet';
+    const em = esc(JSON.stringify(p.email));
+    return `
+      <div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:14px;align-items:flex-start">
+        <div style="min-width:0">
+          <div style="font-weight:700;font-size:13px;color:var(--navy)">${esc(p.name || p.email)} ${status}</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:2px">${esc(p.email)} · ${esc(orgName(p.partner_id))}${p.expires_at ? ` · ends ${esc(invDate(p.expires_at))}` : ' · ongoing'}</div>
+          <div style="font-size:12px;margin-top:4px">${(p.tools || []).map(k => `<span class="badge badge-office" style="margin-right:4px">${esc(invToolName(k))}</span>`).join('')}</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5">${runs}<br>
+            Last used: ${u.lastUsed ? esc(invDate(u.lastUsed)) : 'never'} · Sign-ins: ${u.signIns || 0}${u.lastSignIn ? ` (last ${esc(invDate(u.lastSignIn))})` : ''}
+            ${p.invited_by ? ` · invited by ${esc(p.invited_by)}` : ''}</div>
+          ${p.note ? `<div style="font-size:12px;color:var(--muted);margin-top:4px;font-style:italic">${esc(p.note)}</div>` : ''}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:5px;flex-shrink:0">
+          <button class="btn btn-secondary btn-sm" onclick='openInvite(${em})'>Edit</button>
+          <button class="btn btn-secondary btn-sm" onclick='sendInviteLink(${em})'>Email sign-in link</button>
+          <button class="btn btn-secondary btn-sm" onclick='signOutInvited(${em})'>Sign out everywhere</button>
+          <button class="btn ${p.active ? 'btn-danger' : 'btn-secondary'} btn-sm" onclick='toggleInvited(${em})'>${p.active ? 'Turn off' : 'Turn on'}</button>
+        </div>
+      </div>`;
+  }).join('');
+  document.getElementById('invited-people').innerHTML = people || `<div style="padding:24px;text-align:center;color:var(--muted)">No one invited yet — use “+ Invite person”.</div>`;
+
+  document.getElementById('invited-orgs').innerHTML = INV.organizations.map(o => {
+    const n = INV.people.filter(p => p.partner_id === o.id).length;
+    return `<div style="padding:10px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:12px">
+      <div><div style="font-weight:700;font-size:13px;color:var(--navy)">${esc(o.name)}${o.short_name ? ` (${esc(o.short_name)})` : ''} ${o.active ? '' : '<span class="badge badge-inactive">Inactive</span>'}</div>
+        <div style="font-size:12px;color:var(--muted)">${esc(o.state || '')} · ${n} ${n === 1 ? 'person' : 'people'} · limit ${o.daily_cap}/day per tool</div></div>
+      <button class="btn btn-secondary btn-sm" onclick="openOrg(${o.id})">Edit</button>
+    </div>`;
+  }).join('') || `<div style="padding:16px;color:var(--muted);font-size:13px">No organizations yet — use “+ Organization”.</div>`;
+}
+
+function openInvite(email) {
+  const p = email ? INV.people.find(x => x.email === email) : null;
+  if (!INV.organizations.length) { alert('Add an organization first (“+ Organization”) — it brands the tools for them.'); return; }
+  editingInviteEmail = p ? p.email : null;
+  document.getElementById('invite-modal-title').textContent = p ? 'Edit invitation' : 'Invite person';
+  document.getElementById('iv-save-btn').textContent = p ? 'Save' : 'Invite';
+  document.getElementById('iv-name').value = p?.name || '';
+  const emailEl = document.getElementById('iv-email');
+  emailEl.value = p?.email || ''; emailEl.readOnly = !!p;
+  document.getElementById('iv-org').innerHTML = INV.organizations.filter(o => o.active || o.id === p?.partner_id)
+    .map(o => `<option value="${o.id}">${esc(o.name)}</option>`).join('');
+  if (p) document.getElementById('iv-org').value = String(p.partner_id);
+  document.getElementById('iv-tools').innerHTML = INV.tools.map(t => `
+    <label style="display:flex;align-items:center;gap:7px;font-size:13px;color:var(--text);text-transform:none;letter-spacing:0;font-weight:400">
+      <input type="checkbox" value="${esc(t.key)}" ${p ? ((p.tools || []).includes(t.key) ? 'checked' : '') : ''}> ${esc(t.icon || '')} ${esc(t.name)}</label>`).join('');
+  document.getElementById('iv-expires').value = p?.expires_at ? invDay(p.expires_at) : '';
+  document.getElementById('iv-active').checked = p ? !!p.active : true;
+  document.getElementById('iv-note').value = p?.note || '';
+  document.getElementById('iv-send').checked = !p;
+  document.getElementById('invite-modal').classList.add('open');
+}
+function closeInvite() { document.getElementById('invite-modal').classList.remove('open'); }
+
+async function postInvite(body) {
+  const r = await fetch(`${PROXY_URL}/partner/admin/users`, { method: 'POST', headers: H(), body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
+  return d;
+}
+
+async function saveInvite() {
+  const body = {
+    email: document.getElementById('iv-email').value.trim(),
+    name: document.getElementById('iv-name').value.trim(),
+    partner_id: parseInt(document.getElementById('iv-org').value, 10),
+    tools: [...document.querySelectorAll('#iv-tools input:checked')].map(i => i.value),
+    expires_at: document.getElementById('iv-expires').value || null,
+    active: document.getElementById('iv-active').checked,
+    note: document.getElementById('iv-note').value.trim(),
+    sendLink: document.getElementById('iv-send').checked,
+  };
+  if (!body.tools.length) { alert('Tick at least one tool.'); return; }
+  const btn = document.getElementById('iv-save-btn'); btn.disabled = true;
+  try {
+    const d = await postInvite(body);
+    closeInvite();
+    toast(d.linkSent ? 'Saved — sign-in link emailed.' : 'Saved.', 'ok');
+    await loadInvited();
+  } catch (e) { alert(e.message); }
+  finally { btn.disabled = false; }
+}
+
+async function sendInviteLink(email) {
+  const p = INV.people.find(x => x.email === email);
+  if (!p) return;
+  if (!p.active) { alert('Turn their access on first.'); return; }
+  try {
+    const d = await postInvite({ ...p, expires_at: p.expires_at ? invDay(p.expires_at) : null, sendLink: true });
+    toast(d.linkSent ? `Sign-in link emailed to ${email}.` : 'Not sent — their access has ended or is off.', d.linkSent ? 'ok' : 'err');
+    await loadInvited();
+  } catch (e) { alert(e.message); }
+}
+
+async function toggleInvited(email) {
+  const p = INV.people.find(x => x.email === email);
+  if (!p) return;
+  if (p.active && !confirm(`Turn off ${p.name || email}'s access? They're signed out within a minute.`)) return;
+  try {
+    await postInvite({ ...p, expires_at: p.expires_at ? invDay(p.expires_at) : null, active: !p.active, sendLink: false });
+    await loadInvited();
+  } catch (e) { alert(e.message); }
+}
+
+async function signOutInvited(email) {
+  if (!confirm(`Sign ${email} out on every device? Their access stays on; they sign in again with a new link.`)) return;
+  try {
+    const r = await fetch(`${PROXY_URL}/partner/admin/users/sign-out`, { method: 'POST', headers: H(), body: JSON.stringify({ email }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'HTTP ' + r.status);
+    toast('Signed out everywhere.', 'ok');
+  } catch (e) { alert(e.message); }
+}
+
+function openOrg(id) {
+  const o = id ? INV.organizations.find(x => x.id === id) : null;
+  editingOrgId = o ? o.id : null;
+  document.getElementById('org-modal-title').textContent = o ? 'Edit organization' : 'Add organization';
+  document.getElementById('og-save-btn').textContent = o ? 'Save' : 'Add organization';
+  const set = (el, v) => { document.getElementById(el).value = v ?? ''; };
+  set('og-name', o?.name); set('og-short', o?.short_name); set('og-state', o?.state); set('og-cap', o?.daily_cap ?? 25);
+  set('og-market', o?.market_area); set('og-license', o?.license_lookup); set('og-about', o?.about);
+  set('og-values', o?.value_points); set('og-catalog', JSON.stringify(o?.services_catalog || [], null, 2));
+  set('og-logo', o?.logo_url); set('og-slug', o?.slug);
+  document.getElementById('og-active').checked = o ? !!o.active : true;
+  document.getElementById('org-modal').classList.add('open');
+}
+function closeOrg() { document.getElementById('org-modal').classList.remove('open'); }
+
+async function saveOrg() {
+  const v = id => document.getElementById(id).value;
+  const body = {
+    id: editingOrgId, name: v('og-name').trim(), short_name: v('og-short').trim(), state: v('og-state').trim(),
+    daily_cap: v('og-cap'), market_area: v('og-market'), license_lookup: v('og-license'), about: v('og-about'),
+    value_points: v('og-values'), services_catalog: v('og-catalog'), logo_url: v('og-logo').trim(), slug: v('og-slug').trim(),
+    active: document.getElementById('og-active').checked,
+  };
+  const btn = document.getElementById('og-save-btn'); btn.disabled = true;
+  try {
+    const r = await fetch(`${PROXY_URL}/partner/admin/organizations`, { method: 'POST', headers: H(), body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
+    closeOrg(); toast('Saved.', 'ok');
+    await loadInvited();
+  } catch (e) { alert(e.message); }
+  finally { btn.disabled = false; }
+}
+</script>
+</body>
+</html>
