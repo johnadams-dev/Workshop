@@ -956,15 +956,15 @@ function textingBox() {
   const c = TEXTCFG, can = c.canEdit;
   const dis = can ? '' : 'disabled';
   return `<div class="box"><h3>Texting</h3>
-    ${c.ready ? `<p class="small muted" style="margin-bottom:8px">✅ Texting is live. Texts go out from ${esc(c.serviceSid ? `Messaging Service ${c.serviceSid}` : fmtPhone(c.number))}.</p>` : offBanner(c.notReadyReason)}
+    ${c.ready ? `<p class="small muted" style="margin-bottom:8px">✅ Texting is on. Texts go out from ${esc(c.number ? fmtPhone(c.number) : 'the recruiting number')}. The first text to each person includes your contact card.</p>` : offBanner(c.notReadyReason)}
     <label style="display:flex;gap:8px;align-items:flex-start;margin-bottom:10px;font-size:13.5px"><input type="checkbox" id="tc-live" ${c.live ? 'checked' : ''} ${dis} style="margin-top:3px">
-      <span><b>Texting is live.</b> Turn this on only after Twilio shows the number's carrier registration (A2P 10DLC campaign) as approved and a test text to your own phone arrived. Until then nothing is sent.</span></label>
+      <span><b>Texting is on.</b> Untick to stop every text from the tool.</span></label>
     <div class="grid2">
       <div class="control"><label for="tc-number">Recruiting text number</label><input id="tc-number" value="${esc(c.number ? fmtPhone(c.number) : '')}" placeholder="(386) 555-0100" ${dis}></div>
-      <div class="control"><label for="tc-sid">Twilio Messaging Service SID (optional)</label><input id="tc-sid" value="${esc(c.serviceSid || '')}" placeholder="MG…" ${dis}></div>
-      <div class="control" style="grid-column:1/-1"><label for="tc-fwd">Calls to the number also ring (besides the prospect's owner)</label><input id="tc-fwd" value="${esc(c.callForward)}" placeholder="(386) 555-0101, (386) 555-0102" ${dis}></div>
+      <div class="control"><label for="tc-fwd">Calls to the number also ring (besides the prospect's owner)</label><input id="tc-fwd" value="${esc(c.callForward)}" placeholder="(386) 555-0101, (386) 555-0102" ${dis}></div>
     </div>
-    <p class="small muted" style="margin:8px 0">In Twilio, set the number's <b>"A message comes in"</b> to <code>${esc(c.webhooks.sms)}</code> and <b>"A call comes in"</b> to <code>${esc(c.webhooks.voice)}</code> (both HTTP POST).</p>
+    <!-- Twilio setup, kept out of sight now that the number is working (John Adams, 2026-12-13) -->
+    <input type="hidden" id="tc-sid" value="${esc(c.serviceSid || '')}">
     <p class="small muted" style="margin-bottom:8px">Templates — merge fields: ${c.fields.map(f => `<code>{{${f}}}</code>`).join(' ')}. <code>{{sender_first}}</code> is whoever sends it.</p>
     ${Object.entries(c.templates).map(([k, t]) => `<div class="control" style="margin-bottom:8px"><label for="tc-t-${k}">${esc(t.label)}</label>
       <textarea id="tc-t-${k}" rows="3" ${dis}>${esc(t.text)}</textarea>
@@ -976,7 +976,7 @@ async function saveTexting() {
   const templates = Object.fromEntries(Object.keys(TEXTCFG.templates).map(k => [k, document.getElementById(`tc-t-${k}`).value]));
   try {
     const live = document.getElementById('tc-live').checked;
-    if (live && !TEXTCFG.live && !confirm('Turn texting on? Texts sent from the tool will really go out to prospects.')) return;
+    if (live && !TEXTCFG.live && !confirm('Turn texting on? Texts sent from the tool will go out to prospects.')) return;
     await Auth.api('/recruit-pipeline/texts/config', { method: 'PUT', body: { live,
       number: document.getElementById('tc-number').value.trim(), serviceSid: document.getElementById('tc-sid').value.trim(),
       callForward: document.getElementById('tc-fwd').value.trim(), templates } });
