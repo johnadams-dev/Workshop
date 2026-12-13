@@ -60,6 +60,12 @@
   let user = null;
   let readyPromise = null;
 
+  // Tells the page (and workshop-header.js) who is signed in: detail is
+  // { email, name, picture }, or null after signing out.
+  function announce(profile) {
+    try { document.dispatchEvent(new CustomEvent('auth:user', { detail: profile || null })); } catch {}
+  }
+
   function readProfile() {
     try { return JSON.parse(store.get(K.profile) || 'null'); } catch { return null; }
   }
@@ -426,14 +432,14 @@
     if (opts.optional) {
       if (readyPromise) return readyPromise;
       return checkSession(opts.tool).then(profile => {
-        if (profile) { user = profile; readyPromise = Promise.resolve(profile); setupPush(); }
+        if (profile) { user = profile; readyPromise = Promise.resolve(profile); setupPush(); announce(profile); }
         return profile;
       });
     }
     if (!readyPromise) {
       readyPromise = checkSession(opts.tool)
         .then(profile => profile || signIn(opts))
-        .then(profile => { user = profile; setupPush(); return profile; });
+        .then(profile => { user = profile; setupPush(); announce(profile); return profile; });
     }
     return readyPromise;
   }
@@ -450,6 +456,7 @@
     writeLegacy(profile, data.proxyKey);
     user = profile;
     readyPromise = null;
+    announce(profile);
     return profile;
   }
 
@@ -461,6 +468,7 @@
     if (nativeApp() && socialLogin()) {
       try { await initNative(); await socialLogin().logout({ provider: 'google' }); } catch {}
     }
+    announce(null);
   }
 
   window.Auth = {
