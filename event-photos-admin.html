@@ -170,6 +170,23 @@ async function start() {
 async function loadEvents() {
   S.events = (await Auth.api('/event-photos/admin/events')).events;
   renderEvents();
+  // Whether each closed event has been copied to Drive (not needed to show the list)
+  Auth.api('/event-photos/admin/drive-status').then((r) => {
+    S.drive = Object.fromEntries((r.events || []).map((d) => [String(d.id), d]));
+    renderEvents();
+  }).catch(() => {});
+}
+
+// "Saved to Drive" once a closed event has been copied; "Saving to Drive"
+// while it's under way or waiting for the hourly copy.
+function driveNote(ev, open) {
+  if (open) return '';
+  const d = (S.drive || {})[String(ev.id)];
+  if (!d) return '';
+  if (d.drive_copied_at && d.drive_url) return ` · <a href="${esc(d.drive_url)}" target="_blank" rel="noopener">Saved to Drive</a>`;
+  if (d.drive_copied_at) return ' · Nothing to save to Drive';
+  if (d.drive_error) return ' · Saving to Drive didn’t work yet; it tries again every hour';
+  return ' · Saving to Drive within the hour';
 }
 
 function renderEvents() {
@@ -178,7 +195,7 @@ function renderEvents() {
     const open = today <= ev.uploads_close_on;
     return `<div class="card">
       <div class="ev-name">${esc(ev.name)}<span class="pill ${open ? 'open' : ''}">${open ? 'Uploads open' : 'Uploads closed'}</span></div>
-      <div class="ev-meta">${esc(fmtDate(ev.event_date))} · Uploads ${open ? 'close after' : 'closed after'} ${esc(fmtDate(ev.uploads_close_on))}</div>
+      <div class="ev-meta">${esc(fmtDate(ev.event_date))} · Uploads ${open ? 'close after' : 'closed after'} ${esc(fmtDate(ev.uploads_close_on))}${driveNote(ev, open)}</div>
       <div class="ev-actions">
         <button class="btn primary" type="button" data-act="items" data-id="${ev.id}">Photos</button>
         <button class="btn" type="button" data-act="copy" data-id="${ev.id}">Copy link for QR code</button>

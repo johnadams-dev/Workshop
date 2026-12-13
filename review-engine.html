@@ -360,9 +360,9 @@ th.sortable.sort-active .sort-arrow { opacity: 1; }
   <div class="tab-bar">
     <button class="tab-btn active" onclick="switchTab('funnel')">Funnel</button>
     <button class="tab-btn" onclick="switchTab('recipients')">Recipients</button>
+    <button class="tab-btn" onclick="switchTab('testimonials')">Testimonials</button>
     <button class="tab-btn" onclick="switchTab('variants')">A/B Tests</button>
     <button class="tab-btn" onclick="switchTab('campaigns')">Campaigns</button>
-    <button class="tab-btn" onclick="switchTab('testimonials')">Testimonials</button>
     <button class="tab-btn" onclick="switchTab('settings')">Settings</button>
   </div>
 
@@ -602,6 +602,17 @@ th.sortable.sort-active .sort-arrow { opacity: 1; }
       </p>
 
       <div id="settings-form" style="max-width:680px;display:flex;flex-direction:column;gap:1.6rem">
+
+        <!-- Days requests go out -->
+        <div>
+          <h3 style="font-size:1rem;margin:0 0 .35rem">Send Days</h3>
+          <p style="font-size:.85rem;color:var(--muted);margin:0 0 .75rem">
+            Review requests go out with the daily send, about 12:30 pm Eastern, on the days ticked here. A step that falls on a day that isn't
+            ticked moves to the next ticked day. Changes apply to requests scheduled after you save; ones already
+            scheduled keep their dates.
+          </p>
+          <div id="send-days" style="display:flex;flex-wrap:wrap;gap:.5rem 1.1rem"></div>
+        </div>
 
         <!-- Facebook / Zillow -->
         <div style="display:flex;flex-direction:column;gap:.9rem">
@@ -2021,6 +2032,7 @@ async function loadSettings() {
     document.getElementById("setting-email-phone").value     = data.email_phone     || "";
     document.getElementById("setting-testimonials-gmail-label").value  = data.testimonials_gmail_label  || "";
     document.getElementById("setting-testimonials-digest-to").value    = data.testimonials_digest_to    || "";
+    renderSendDays(data.send_days);
 
     const tbody = document.getElementById("office-google-body");
     if (!data.offices || !data.offices.length) {
@@ -2043,6 +2055,19 @@ async function loadSettings() {
   } catch (e) {
     document.getElementById("settings-status").textContent = "Failed to load: " + e.message;
   }
+}
+
+// Send Days: 0 = Sunday … 6 = Saturday (Eastern). Shown Monday first.
+const SEND_DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+function renderSendDays(days) {
+  const on = Array.isArray(days) && days.length ? days : [0, 1, 2, 3, 4, 5, 6];
+  document.getElementById("send-days").innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => `
+    <label style="display:flex;align-items:center;gap:.35rem;font-size:.92rem;cursor:pointer">
+      <input type="checkbox" data-send-day="${d}" ${on.includes(d) ? "checked" : ""}> ${SEND_DAY_NAMES[d]}
+    </label>`).join("");
+}
+function collectSendDays() {
+  return [...document.querySelectorAll("[data-send-day]")].filter(c => c.checked).map(c => Number(c.dataset.sendDay));
 }
 
 function renderFromNameOptions() {
@@ -2111,8 +2136,16 @@ async function saveSettings() {
     return;
   }
 
+  const sendDays = collectSendDays();
+  if (!sendDays.length) {
+    status.style.color = "var(--danger, #c0392b)";
+    status.textContent = "Error: tick at least one day to send on.";
+    return;
+  }
+
   try {
     await PUT("/review/settings", {
+      send_days:         sendDays,
       google_fallback:   document.getElementById("setting-google-fallback").value.trim() || null,
       facebook:          document.getElementById("setting-facebook").value.trim()        || null,
       zillow:            document.getElementById("setting-zillow").value.trim()          || null,
