@@ -130,15 +130,13 @@
     S.user = { name: 'Jordan Sample' };
     S.isManager = false; S.isStaff = false; S.ownAgentId = null;
     document.getElementById('preAuth').style.display = 'none';
-    const chip = document.getElementById('userChip');
-    if (chip) chip.style.display = 'none';
 
     const banner = document.createElement('div');
     banner.id = 'sample-banner';
-    banner.style.cssText = 'background:#c9a84c;color:#0f2942;padding:10px 16px;font:600 14px/1.4 -apple-system,system-ui,sans-serif;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;text-align:center';
+    banner.style.cssText = 'background:var(--ws-gold);color:var(--ws-navy);padding:10px 16px;font:600 14px/1.4 var(--ws-sans);display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;text-align:center';
     banner.innerHTML = `<span>This is a sample Agent Hub with made-up listings and deals.</span>
-      <a href="${CAREERS}" style="color:#0f2942;text-decoration:underline">Explore a career with us</a>
-      <a href="./app-home.html" style="color:#0f2942;text-decoration:underline">Agents: sign in</a>`;
+      <a href="${CAREERS}" style="color:var(--ws-navy);text-decoration:underline">Explore a career with us</a>
+      <a href="./app-home.html" style="color:var(--ws-navy);text-decoration:underline">Agents: sign in</a>`;
     document.body.insertBefore(banner, document.body.firstChild);
 
     document.addEventListener('click', intercept, true);

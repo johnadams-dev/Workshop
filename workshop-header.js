@@ -13,8 +13,12 @@
 //           data-parent-href="./pathfinder.html"    (optional parent hub, e.g. Pathfinder)
 //           data-parent-label="Pathfinder"
 //           data-tools="off"                        (optional: hide "← Tools", e.g. on the Tools page)
+//           data-tools-href="./index.html?view=tools" (optional: where "← Tools" goes; then it's
+//                                                    "← Tools" in the phone app too, e.g. on Agent Hub)
 //           data-signout="off">                     (optional: no Sign out in the person menu)
-//     <button class="ws-btn sm gold">…</button>     (optional page buttons, kept on the right)
+//     <button class="ws-btn sm gold">…</button>     (optional page buttons, kept on the right;
+//                                                    give one class "ws-fold" and on a phone it
+//                                                    moves into the ☰ menu instead)
 //   </header>
 //   <script src="workshop-header.js?v=1" defer></script>
 //
@@ -33,7 +37,8 @@
 
   function links(cfg) {
     const out = [];
-    if (cfg.tools !== 'off') out.push(inApp() ? { href: './agent-hub.html', label: '← Agent Hub' } : { href: './index.html', label: '← Tools' });
+    if (cfg.toolsHref) out.push({ href: cfg.toolsHref, label: '← Tools' });
+    else if (cfg.tools !== 'off') out.push(inApp() ? { href: './agent-hub.html', label: '← Agent Hub' } : { href: './index.html', label: '← Tools' });
     if (cfg.parentHref) out.push({ href: cfg.parentHref, label: '← ' + (cfg.parentLabel || 'Back') });
     if (cfg.feedback !== 'off') out.push({ href: './feedback.html?tool=' + encodeURIComponent(cfg.feedback || 'workshop'), label: 'Feedback' });
     return out;
@@ -65,6 +70,19 @@
       (user && user.email && canSignOut ? `<button type="button" data-ws-signout>Sign out</button>` : '');
   }
 
+  // Page buttons marked .ws-fold: on a phone they're hidden from the bar
+  // (workshop.css) and offered in the ☰ menu, built each time it opens so a
+  // button the page has shown, hidden or relabelled since is current.
+  function foldMenu() {
+    const menu = host.querySelector('.ws-menu');
+    menu.querySelectorAll('.ws-menu-fold').forEach(n => n.remove());
+    const folds = [...host.querySelectorAll('.ws-topbar-slot .ws-fold')];
+    const html = folds.map((el, i) => (el.style.display === 'none' || !el.textContent.trim()) ? ''
+      : `<button type="button" class="ws-menu-wide ws-menu-fold" data-ws-fold="${i}">${esc(el.textContent.trim())}</button>`).join('');
+    const after = menu.querySelector('.ws-menu-who');
+    if (after) after.insertAdjacentHTML('afterend', html); else menu.insertAdjacentHTML('afterbegin', html);
+  }
+
   function mount() {
     host = document.getElementById('ws-header');
     if (!host || host.dataset.wsMounted) return;
@@ -92,7 +110,9 @@
 
     host.addEventListener('click', async e => {
       const menu = host.querySelector('.ws-menu');
-      if (e.target.closest('[data-ws-menu]')) { menu.classList.toggle('open'); return; }
+      if (e.target.closest('[data-ws-menu]')) { foldMenu(); menu.classList.toggle('open'); return; }
+      const proxy = e.target.closest('[data-ws-fold]');
+      if (proxy) { menu.classList.remove('open'); const el = host.querySelectorAll('.ws-topbar-slot .ws-fold')[+proxy.dataset.wsFold]; if (el) el.click(); return; }
       if (e.target.closest('[data-ws-signout]')) {
         menu.classList.remove('open');
         try { await Auth.signOut(); } catch (_) {}
