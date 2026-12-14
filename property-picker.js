@@ -12,26 +12,26 @@
 //   PropertyPicker.clear(el)
 (() => {
   const css = `
-  .pp-card { margin-top: 14px; border: 2px solid #C9A84C; background: #FDF6E3; border-radius: 10px; padding: 14px 16px; }
-  .pp-card h3 { font-size: 16px; color: #1B3A5C; margin: 0 0 8px; }
-  .pp-card .pp-msg { font-size: 13px; color: #6B7280; margin: 0 0 10px; line-height: 1.45; }
-  .pp-addr { font-size: 18px; font-weight: 700; color: #1A1D23; }
-  .pp-meta { font-size: 13px; color: #374151; margin-top: 6px; line-height: 1.5; }
-  .pp-meta b { color: #1B3A5C; }
-  .pp-legal { font-size: 13px; margin-top: 6px; padding: 8px 10px; background: #fff; border-radius: 6px; border: 1px solid #E5E7EB; line-height: 1.45; }
+  .pp-card { margin-top: 14px; border: 2px solid var(--ws-gold, #C9A84C); background: var(--ws-gold-bg, #FDF6E3); border-radius: 10px; padding: 14px 16px; }
+  .pp-card h3 { font-size: 16px; color: var(--ws-navy, #1B3A5C); margin: 0 0 8px; }
+  .pp-card .pp-msg { font-size: 13px; color: var(--ws-muted, #6B7280); margin: 0 0 10px; line-height: 1.45; }
+  .pp-addr { font-size: 18px; font-weight: 700; color: var(--ws-text, #1A1D23); }
+  .pp-meta { font-size: 13px; color: var(--ws-text, #374151); margin-top: 6px; line-height: 1.5; }
+  .pp-meta b { color: var(--ws-navy, #1B3A5C); }
+  .pp-legal { font-size: 13px; margin-top: 6px; padding: 8px 10px; background: var(--ws-surface, #fff); border-radius: 6px; border: 1px solid var(--ws-border, #E5E7EB); line-height: 1.45; }
   .pp-btns { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
   .pp-btn { border: 0; border-radius: 6px; padding: 9px 16px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; }
-  .pp-yes { background: #1A7A4C; color: #fff; } .pp-yes:hover { background: #156640; }
-  .pp-no { background: #fff; color: #1B3A5C; border: 1px solid #DDE1E9; } .pp-no:hover { border-color: #2E75B6; }
-  .pp-filter { width: 100%; max-width: 320px; padding: 8px 10px; border: 1px solid #DDE1E9; border-radius: 6px; font-size: 14px; margin-bottom: 8px; }
+  .pp-yes { background: var(--ws-green, #1A7A4C); color: #fff; } .pp-yes:hover { background: #156640; }
+  .pp-no { background: var(--ws-surface, #fff); color: var(--ws-navy, #1B3A5C); border: 1px solid var(--ws-border, #DDE1E9); } .pp-no:hover { border-color: var(--ws-blue, #2E75B6); }
+  .pp-filter { width: 100%; max-width: 320px; padding: 8px 10px; border: 1px solid var(--ws-border, #DDE1E9); border-radius: 6px; font-size: 14px; margin-bottom: 8px; }
   .pp-list { max-height: 420px; overflow: auto; display: grid; gap: 6px; }
-  .pp-item { text-align: left; background: #fff; border: 1px solid #DDE1E9; border-radius: 8px; padding: 9px 12px; cursor: pointer; font-family: inherit; font-size: 14px; color: #1A1D23; }
-  .pp-item:hover, .pp-item:focus-visible { border-color: #2E75B6; outline: none; box-shadow: 0 0 0 2px rgba(46,117,182,.2); }
-  .pp-item .pp-u { font-weight: 700; color: #1B3A5C; }
-  .pp-item .pp-l { display: block; font-size: 12px; color: #6B7280; margin-top: 3px; line-height: 1.4; }
-  .pp-bar { margin-top: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; color: #1A7A4C; background: #E8F4EE; border-radius: 8px; padding: 8px 12px; }
-  .pp-bar button { background: none; border: 0; color: #2E75B6; font-weight: 600; cursor: pointer; font-size: 13px; padding: 0; font-family: inherit; text-decoration: underline; }
-  a.pp-pa { color: #2E75B6; font-weight: 600; }`;
+  .pp-item { text-align: left; background: var(--ws-surface, #fff); border: 1px solid var(--ws-border, #DDE1E9); border-radius: 8px; padding: 9px 12px; cursor: pointer; font-family: inherit; font-size: 14px; color: var(--ws-text, #1A1D23); }
+  .pp-item:hover, .pp-item:focus-visible { border-color: var(--ws-blue, #2E75B6); outline: none; box-shadow: 0 0 0 2px rgba(46,117,182,.2); }
+  .pp-item .pp-u { font-weight: 700; color: var(--ws-navy, #1B3A5C); }
+  .pp-item .pp-l { display: block; font-size: 12px; color: var(--ws-muted, #6B7280); margin-top: 3px; line-height: 1.4; }
+  .pp-bar { margin-top: 12px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--ws-green, #1A7A4C); background: #E8F4EE; border-radius: 8px; padding: 8px 12px; }
+  .pp-bar button { background: none; border: 0; color: var(--ws-blue, #2E75B6); font-weight: 600; cursor: pointer; font-size: 13px; padding: 0; font-family: inherit; text-decoration: underline; }
+  a.pp-pa { color: var(--ws-blue, #2E75B6); font-weight: 600; }`;
   const style = document.createElement("style"); style.textContent = css; document.head.appendChild(style);
 
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

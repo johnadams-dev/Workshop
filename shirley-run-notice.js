@@ -8,15 +8,11 @@
 //   ShirleyRunNotice.show(element, run)   -> true when a notice is showing
 (function () {
   const css = `
-  .run-notice { margin: 0 0 14px; padding: 18px 20px; border-radius: 10px; border: 2px solid #b45309; background: #fff7ed; color: #431407; }
+  .run-notice { margin: 0 0 14px; padding: 18px 20px; border-radius: 10px; border: 2px solid var(--ws-amber, #9A6700); background: var(--ws-amber-bg, #fff7ed); color: var(--ws-text, #1A1A1A); }
   .run-notice .rn-title { display: flex; gap: 10px; align-items: center; font-size: 20px; font-weight: 800; line-height: 1.3; }
   .run-notice .rn-title svg { flex: 0 0 auto; }
   .run-notice p { margin: 8px 0 0; font-size: 16px; line-height: 1.5; }
-  .run-notice.rn-line { border-color: #1d4ed8; background: #eff6ff; color: #172554; }
-  @media (prefers-color-scheme: dark) {
-    .run-notice { background: #431407; color: #ffedd5; border-color: #f59e0b; }
-    .run-notice.rn-line { background: #172554; color: #dbeafe; border-color: #60a5fa; }
-  }`;
+  .run-notice.rn-line { border-color: var(--ws-blue, #1d4ed8); background: var(--ws-blue-bg, #eff6ff); }`;
   let styled = false;
   const esc = (s) => String(s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const icon = (kind) => kind === "down"

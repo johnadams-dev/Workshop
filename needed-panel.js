@@ -31,7 +31,7 @@
   #needPanel .go, #needBar .go { background: var(--navy, #1B3A5C); color: #fff; border: 0; border-radius: 6px; padding: 9px 12px; font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; width: 100%; }
   #needPanel .go:hover, #needBar .go:hover { background: var(--blue, #2E75B6); }
   @media (min-width: 1200px) {
-    body.need-on #needPanel { display: block; position: fixed; top: 70px; right: 16px; width: 260px; max-height: calc(100vh - 90px); overflow: auto;
+    body.need-on #needPanel { display: block; position: fixed; top: calc(var(--ws-header-h, 50px) + 20px); right: 16px; width: 260px; max-height: calc(100vh - var(--ws-header-h, 50px) - 40px); overflow: auto;
       background: var(--surface, #fff); border: 1px solid var(--border, #DDE1E9); border-top: 4px solid var(--red, #C0392B); border-radius: 10px; padding: 14px 16px; box-shadow: 0 4px 18px rgba(0,0,0,.08); z-index: 20; }
     body.need-on.need-done #needPanel { border-top-color: var(--green, #1A7A4C); }
     body.need-on .content { margin-left: max(16px, calc((100vw - 900px - 300px) / 2)); margin-right: 300px; }
