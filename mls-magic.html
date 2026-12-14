@@ -404,12 +404,44 @@ function proxyHeaders(proxySecret, extra = {}) {
 // are dropped; quotes are escaped for OData.
 const STREET_TYPE = /^(st|street|ave?|avenue|rd|road|dr|drive|ln|lane|ct|court|pl|place|blvd|boulevard|way|trl|trail|tr|cir|circle|ter|terrace|pkwy|parkway|hwy|highway|loop|pt|point|run|path|sq|square|xing|trce|trace|cv|cove)\.?$/i;
 const STREET_DIR = /^(n|s|e|w|ne|nw|se|sw|north|south|east|west)\.?$/i;
+//
+// 2026-12-14 (John Adams: "the search for address often fails"): the search now
+// works like the server's address searches (contract-prep/listing.js). A unit
+// typed without a comma ("123 Main St #4", "… Unit 4", "… Apt 4") is taken off
+// the street, and only one distinctive word of the street name is searched
+// (`key`), so spellings that differ between what's typed and the MLS (Hwy and
+// Highway, St and Saint, Mt and Mount, US 1) don't stop a match. The house number
+// keeps the results to that address.
+const STREET_UNIT = /\s+(?:#\s*|(?:unit|apt|apartment|ste|suite|bldg|building|lot|no)\.?\s+#?\s*)[\w-]+$/i;
+// Words people abbreviate differently from the MLS, or too common to pick a street.
+const STREET_WEAK = /^(st|saint|mt|mount|ft|fort|us|u\.s\.|hwy|highway|sr|state|road|rd|county|cr|old|n|s|e|w|north|south|east|west)\.?$/i;
 function parseStreet(address) {
-  const words = String(address || "").split(",")[0].trim().split(/\s+/);
-  const number = words.shift() || "";
+  let first = String(address || "").split(",")[0].trim().replace(/\s+/g, " ");
+  let unit = "";
+  for (let m; (m = STREET_UNIT.exec(first)); ) { unit = m[0].replace(/^\s*(?:#|unit|apt|apartment|ste|suite|bldg|building|lot|no)\.?\s*#?\s*/i, "") || unit; first = first.slice(0, m.index); }
+  const hash = /^(.*\S)#\s*([\w-]+)$/.exec(first);   // "123 Main St#4"
+  if (hash) { first = hash[1]; unit = hash[2]; }
+  const words = first.split(" ").filter(Boolean);
+  const number = /^\d+[a-z]?$/i.test(words[0] || "") ? words.shift() : "";
   if (words.length > 1 && STREET_DIR.test(words[0])) words.shift();
   while (words.length > 1 && (STREET_TYPE.test(words[words.length - 1]) || STREET_DIR.test(words[words.length - 1]))) words.pop();
-  return { number: number.replace(/'/g, "''"), name: words.join(" ").replace(/'/g, "''") };
+  const clean = (w) => w.toLowerCase().replace(/[^a-z0-9'-]/g, "").replace(/^['-]+|['-]+$/g, "");
+  const key = clean(words.find((w) => !STREET_WEAK.test(w) && clean(w)) || words[words.length - 1] || "");
+  const q = (v) => String(v).replace(/'/g, "''");
+  return { number: q(number), name: q(words.join(" ")), key: q(key), unit: unit.toUpperCase() };
+}
+// Nothing to search without a house number and a street word.
+function streetOrThrow(address) {
+  const a = parseStreet(address);
+  if (!a.number || !a.key) throw new Error("Type the address starting with the house number, e.g. 1875 Alameda Dr.");
+  return a;
+}
+// A unit that was typed comes first in the results.
+function unitFirst(rows, unit) {
+  if (!unit) return rows;
+  const u = (v) => String(v || "").toUpperCase().replace(/^(UNIT|APT|STE|SUITE|NO|#)\.?\s*/, "").replace(/[^A-Z0-9]/g, "").replace(/^0+(?=.)/, "");
+  const want = u(unit);
+  return [...rows].sort((a, b) => (u(b.UnitNumber) === want) - (u(a.UnitNumber) === want));
 }
 
 // ─── Bridge API (Stellar MLS) ─────────────────────────────────────────────
@@ -417,13 +449,13 @@ const bridgeAPI = {
   base(proxyUrl) { return `${Auth.API}/bridge`; },
 
   async searchByAddress(token, dataSystem, address, proxyUrl, proxySecret) {
-    const { number, name } = parseStreet(address);
+    const { number, key, unit } = streetOrThrow(address);
     const officeFilter = STELLAR_OFFICE_KEYS.map(k => `ListOfficeMlsId eq '${k}'`).join(" or ");
-    const filter = `StreetNumber eq '${number}' and contains(tolower(StreetName),'${name.toLowerCase()}') and (${officeFilter})`;
+    const filter = `StreetNumber eq '${number}' and contains(tolower(StreetName),'${key}') and (${officeFilter})`;
     const url = `${this.base(proxyUrl)}/${dataSystem}/Properties?$filter=${encodeURIComponent(filter)}&$top=25&$expand=Rooms&access_token=${token}`;
     const r = await fetch(url, { headers: proxyHeaders(proxySecret) });
     if (!r.ok) throw new Error(`Bridge ${r.status}`);
-    return (await r.json()).value || [];
+    return unitFirst((await r.json()).value || [], unit);
   },
 
   async searchByMlsId(token, dataSystem, mlsId, proxyUrl, proxySecret) {
@@ -434,8 +466,8 @@ const bridgeAPI = {
   },
 
   async searchPublicRecordsByAddress(token, address, proxyUrl, proxySecret) {
-    const { number, name } = parseStreet(address);
-    const filter = `StreetNumber eq '${number}' and contains(tolower(StreetName),'${name.toLowerCase()}')`;
+    const { number, key } = streetOrThrow(address);
+    const filter = `StreetNumber eq '${number}' and contains(tolower(StreetName),'${key}')`;
     const url = `${this.base(proxyUrl)}/pub/Properties?$filter=${encodeURIComponent(filter)}&$top=5&access_token=${token}`;
     const r = await fetch(url, { headers: proxyHeaders(proxySecret) });
     if (!r.ok) throw new Error(`Bridge Public Records ${r.status}`);
@@ -488,14 +520,21 @@ const sparkAPI = {
   },
 
   async searchByAddress(token, address, proxyUrl, proxySecret, feedId) {
-    // Spark keeps street names in title case ("Oxbow")
-    const { number, name } = parseStreet(address);
-    const streetName = name.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
-    const filter = `StreetNumber eq '${number}' and contains(StreetName,'${streetName}')`;
-    const url = `${this.base(proxyUrl)}/Property?$filter=${encodeURIComponent(filter)}&$top=5`;
-    const r = await fetch(url, { headers: this.headers(proxySecret, token) });
-    if (!r.ok) throw new Error(`Spark ${r.status}`);
-    return (await r.json()).value || [];
+    const { number, name, key, unit } = streetOrThrow(address);
+    const get = async (filter) => {
+      const url = `${this.base(proxyUrl)}/Property?$filter=${encodeURIComponent(filter)}&$top=25`;
+      const r = await fetch(url, { headers: this.headers(proxySecret, token) });
+      if (!r.ok) throw new Error(`Spark ${r.status}`);
+      return (await r.json()).value || [];
+    };
+    // tolower() works on UnparsedAddress ("1023 Hampstead Lane, Ormond Beach, FL
+    // 32174") but returns nothing on StreetName (spark-feed.js), so the street
+    // word is matched in the full address, case-blind (McDonald, A1A, US 1…).
+    let rows = await get(`StreetNumber eq '${number}' and contains(tolower(UnparsedAddress),' ${key}')`);
+    // The older search, kept in case that ever finds nothing: Spark keeps street
+    // names in title case ("Oxbow").
+    if (!rows.length) rows = await get(`StreetNumber eq '${number}' and contains(StreetName,'${name.toLowerCase().replace(/\b\w/g, c => c.toUpperCase())}')`);
+    return unitFirst(rows, unit);
   },
 
   async searchByMlsId(token, mlsId, proxyUrl, proxySecret, feedId) {
@@ -693,7 +732,77 @@ const FieldRow = ({ label, value, daytona, stellar }) => (
 );
 
 // ─── TAB: Search & Import ─────────────────────────────────────────────────
-function SearchImport({ settings, onImport, onOpenSheets }) {
+// ─── Public records (2026-12-14, John Adams) ───────────────────────────────
+// POST /mls-magic/public-record: the county parcel (owner, legal, parcel, lot/block,
+// plat, section/township/range, beds/baths/sq ft, homestead), FEMA's flood zone,
+// Flagler's school zones, Volusia's zoning outside the cities, and the Census tract.
+// Each value comes back with its source; the sheets mark them "public records — verify".
+async function fetchPublicRecord(body) {
+  return Auth.api("/mls-magic/public-record", { method: "POST", body });
+}
+// The address MLS Magic already has for the property, for "Fill blanks".
+function addressFromForm(f) {
+  const street = [f.streetNumber, f.streetDirPre, f.streetName, f.streetType, f.streetDirPost].filter(Boolean).join(" ");
+  return street ? [street, f.city, f.zip].filter(Boolean).join(", ") : "";
+}
+function PublicRecordCandidates({ candidates, onPick }) {
+  return (
+    <div style={{ marginTop: "12px" }}>
+      <div style={{ fontSize: "13px", fontWeight: "700", color: "#57606A", marginBottom: "8px" }}>More than one parcel at that address — pick one:</div>
+      {candidates.map((c, i) => (
+        <div key={i} onClick={() => onPick(c)} style={{ padding: "10px 12px", border: "1px solid #D0D7DE", borderRadius: "8px", marginBottom: "6px", cursor: "pointer", background: "#F6F8FA" }}>
+          <div style={{ fontWeight: "700", fontSize: "13px", color: colors.navy }}>{c.address}{c.city ? `, ${c.city}` : ""}</div>
+          <div style={{ fontSize: "11px", color: "#57606A", marginTop: "2px" }}>{c.county} · Parcel {c.parcel}{c.use ? ` · ${c.use}` : ""}{c.legal ? ` · ${c.legal}` : ""}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+function PublicRecordStart({ onStart }) {
+  const [address, setAddress] = useState("");
+  const [unit, setUnit] = useState("");
+  const [sheet, setSheet] = useState("stellar");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [candidates, setCandidates] = useState([]);
+  const run = async (choice = null) => {
+    setBusy(true); setError(""); setCandidates([]);
+    try {
+      const r = await fetchPublicRecord({ address, unit, choice });
+      if (r.status === "choose") setCandidates(r.candidates || []);
+      else if (r.status !== "match") setError((r.notes || []).join(" ") || "No parcel was found at that address.");
+      else onStart({ ...r.values, _pr: r.sources, _prNotes: r.notes || [], _prPlat: r.plat || "",
+        _defaultFormTab: sheet, _sourceSystem: "public" });
+    } catch (e) { setError(e.message); }
+    setBusy(false);
+  };
+  return (
+    <Card style={{ marginBottom: "20px" }}>
+      <div style={{ fontSize: "15px", fontWeight: "700", color: colors.navy }}>🏛 No MLS listing yet? Start an input sheet from public records</div>
+      <div style={{ fontSize: "12px", color: "#57606A", margin: "4px 0 12px" }}>
+        Fills what the county, FEMA and the Census Bureau have — owner, legal description, parcel, lot and block, plat, section/township/range, size, flood zone, Flagler school zones and more. Every value is marked so you can check it.
+      </div>
+      <div style={{ display: "flex", gap: "10px", alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div style={{ flex: "3 1 240px" }}><Input label="Address" value={address} onChange={setAddress} placeholder="e.g. 1875 Alameda Dr, De Leon Springs" /></div>
+        <div style={{ flex: "1 1 90px" }}><Input label="Unit (if any)" value={unit} onChange={setUnit} placeholder="e.g. 504" /></div>
+        <div style={{ flex: "1 1 140px", marginBottom: "16px" }}>
+          <label style={{ display: "block", fontSize: "12px", fontWeight: "600", color: "#57606A", marginBottom: "6px" }}>Sheet</label>
+          <select value={sheet} onChange={e => setSheet(e.target.value)} style={{ width: "100%", padding: "9px 10px", border: "1px solid #D0D7DE", borderRadius: "6px", fontSize: "13px" }}>
+            <option value="stellar">Stellar</option>
+            <option value="daytona">Daytona</option>
+          </select>
+        </div>
+        <div style={{ marginBottom: "16px" }}>
+          <Btn variant="gold" onClick={() => run()} disabled={busy || !address.trim()}>{busy ? "⏳ Looking up…" : "Start the input sheet"}</Btn>
+        </div>
+      </div>
+      {error && <div style={{ color: "#CF222E", fontSize: "13px", background: "#FBEBEC", borderRadius: "6px", padding: "10px", border: "1px solid #F3C8CB" }}>⚠️ {error}</div>}
+      {candidates.length > 0 && <PublicRecordCandidates candidates={candidates} onPick={c => run({ county: c.county, key: c.key })} />}
+    </Card>
+  );
+}
+
+function SearchImport({ settings, onImport, onOpenSheets, onStart }) {
   const [modeState, setMode] = useState("address"); // address | mlsid | parcel
   const [queryState, setQuery] = useState("");
   const [systemState, setSystem] = useState("stellar");
@@ -744,7 +853,7 @@ function SearchImport({ settings, onImport, onOpenSheets }) {
         const dsKey = settings.stellarDsKey || "stellar";
         if (mode === "address") {
           const r = await bridgeAPI.searchByAddress(settings.bridgeToken, dsKey, query, settings.proxyUrl, settings.proxySecret);
-          if (r.length > 0) setResults(r); else setError("No Stellar MLS listings found for that address.");
+          if (r.length > 0) setResults(r); else setError("No Stellar MLS listings from our offices at that address. Check the house number, or try the MLS number.");
         } else if (mode === "mlsid") {
           const r = await bridgeAPI.searchByMlsId(settings.bridgeToken, dsKey, query, settings.proxyUrl, settings.proxySecret);
           if (r) { setSelected(r); found = r; } else setError("MLS ID not found in Stellar MLS.");
@@ -753,7 +862,7 @@ function SearchImport({ settings, onImport, onOpenSheets }) {
         // DBAR via Spark API (Flexmls)
         if (mode === "address") {
           const r = await sparkAPI.searchByAddress(settings.sparkToken, query, settings.proxyUrl, settings.proxySecret, settings.sparkFeedId);
-          if (r.length > 0) setResults(r); else setError("No DBAR listings found for that address.");
+          if (r.length > 0) setResults(r); else setError("No Daytona (DBAR) listings at that address. Check the house number, or try the MLS number.");
         } else if (mode === "mlsid") {
           const r = await sparkAPI.searchByMlsId(settings.sparkToken, query, settings.proxyUrl, settings.proxySecret, settings.sparkFeedId);
           if (r) { setSelected(r); found = r; } else setError("MLS ID not found in Daytona DBAR.");
@@ -762,7 +871,7 @@ function SearchImport({ settings, onImport, onOpenSheets }) {
         }
       }
     } catch (e) {
-      setError(`API Error: ${e.message}`);
+      setError(/^Type the address/.test(e.message) ? e.message : `API Error: ${e.message}`);
     }
     setLoading(false);
     return found;
@@ -890,6 +999,8 @@ function SearchImport({ settings, onImport, onOpenSheets }) {
         </div>
         {error && <div style={{ color: "#CF222E", fontSize: "13px", background: "#FBEBEC", borderRadius: "6px", padding: "10px", border: "1px solid #F3C8CB" }}>⚠️ {error}</div>}
       </Card>
+
+      {onStart && <PublicRecordStart onStart={onStart} />}
 
       {/* Address results */}
       {results.length > 0 && (
@@ -1441,7 +1552,7 @@ function splitRemarks(text, max) {
 }
 
 // ─── TAB: MLS Input Sheets ────────────────────────────────────────────────
-function FormsOutput({ formData }) {
+function FormsOutput({ formData, onFill }) {
   const [tab, setTab] = useState(formData._defaultFormTab || "stellar");
 
   // When a new listing is loaded via View Form, switch to the appropriate tab
@@ -1449,11 +1560,38 @@ function FormsOutput({ formData }) {
     if (formData._defaultFormTab) setTab(formData._defaultFormTab);
   }, [formData._defaultFormTab, formData.dbarListingId, formData.stellarListingId]);
 
+  // A value from public records says so, with its source on hover in the notes below.
+  const pr = formData._pr || {};
   const fmt = (key) => {
     const v = formData[key];
     if (!v || v === "") return null;
     if (Array.isArray(v)) return v.length ? v.join("; ") : null;
-    return String(v);
+    return pr[key] ? `${v} · public records — verify` : String(v);
+  };
+
+  // Fill blanks from public records: only empty fields change.
+  const [prBusy, setPrBusy] = useState(false);
+  const [prMsg, setPrMsg] = useState("");
+  const [prCandidates, setPrCandidates] = useState([]);
+  const prAddress = addressFromForm(formData);
+  const fillBlanks = async (choice = null) => {
+    setPrBusy(true); setPrMsg(""); setPrCandidates([]);
+    try {
+      const r = await fetchPublicRecord({ address: prAddress, unit: formData.unitNumber || "", choice });
+      if (r.status === "choose") setPrCandidates(r.candidates || []);
+      else if (r.status !== "match") setPrMsg((r.notes || []).join(" ") || "No parcel was found at this address.");
+      else {
+        const add = {}, src = {};
+        for (const [k, v] of Object.entries(r.values || {})) {
+          const cur = formData[k];
+          if (cur == null || cur === "" || (Array.isArray(cur) && !cur.length)) { add[k] = v; src[k] = r.sources[k]; }
+        }
+        const n = Object.keys(add).length;
+        onFill({ ...add, _pr: { ...(formData._pr || {}), ...src }, _prNotes: r.notes || [], _prPlat: r.plat || formData._prPlat || "" });
+        setPrMsg(n ? `Filled ${n} blank field${n === 1 ? "" : "s"} from public records.` : "Public records had nothing for the blank fields.");
+      }
+    } catch (e) { setPrMsg(e.message); }
+    setPrBusy(false);
   };
   const fmtWithFlag = (key, assumedKey) => {
     const v = fmt(key);
@@ -1559,11 +1697,13 @@ function FormsOutput({ formData }) {
       // ── Page 4: Legal & Parcel ───────────────────────────────────────────
       { title: "LEGAL & PARCEL", color: colors.stellar, fields: [
         ["Tax ID (Parcel Number)", fs("parcelNumber"), true],
+        ["Alternate Key/Folio", fs("altKey")],
         ["Tax Year", fs("taxYear"), true],
         ["Taxes (Annual Amount)", fs("taxAnnualAmount"), true],
         ["Additional Parcels", fs("additionalParcels"), true],
         ["Year Built", fs("yearBuilt"), true],
         ["Zoning", fs("zoning"), true],
+        ["Future Land Use", fs("futureLandUse")],
         ["Legal Description", fs("legalDescription"), true],
         ["Section", fs("section"), true],
         ["Township", fs("township"), true],
@@ -1577,6 +1717,10 @@ function FormsOutput({ formData }) {
       // ── Pages 4–5: Lot & Parcel ──────────────────────────────────────────
       { title: "LOT & PARCEL", color: colors.stellar, fields: [
         ["Flood Zone Code", fs("floodZoneCode"), true],
+        ["Flood Zone Panel", fs("floodZonePanel")],
+        ["Flood Zone Date", fs("floodZoneDate")],
+        ["Census Tract", fs("censusTract")],
+        ["Census Block", fs("censusBlock")],
         ["Total Acreage", fs("totalAcreage") || acreageBand(formData.lotSizeAcres), true],
         ["Lot Size Sq Ft", fs("lotSizeSqft"), true],
         ["Lot Size Acres", fs("lotSizeAcres"), true],
@@ -1912,6 +2056,34 @@ function FormsOutput({ formData }) {
               {sourceSystem === "DBAR" ? "Showing Stellar entry form below — use this to enter the listing into Stellar MLS." : sourceSystem === "Stellar" ? "Showing DBAR entry form below — use this to enter the listing into Daytona DBAR." : "Listing exists in both systems."}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Public records: fill the blanks, and what the lookup couldn't do */}
+      {onFill && prAddress && (
+        <div style={{ marginBottom: "16px", background: "#F6F8FA", border: "1px solid #D0D7DE", borderRadius: "10px", padding: "12px 16px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+            <div style={{ flex: 1, minWidth: "220px", fontSize: "12px", color: "#57606A" }}>
+              <strong style={{ color: colors.navy }}>🏛 Public records</strong> for {prAddress}{formData.unitNumber ? ` #${formData.unitNumber}` : ""}. Values from public records are marked "verify"; nothing you've typed is changed.
+            </div>
+            <Btn variant="ghost" onClick={() => fillBlanks()} disabled={prBusy}>{prBusy ? "⏳ Looking up…" : "Fill blanks from public records"}</Btn>
+          </div>
+          {prMsg && <div style={{ fontSize: "12px", color: colors.navy, marginTop: "8px" }}>{prMsg}</div>}
+          {prCandidates.length > 0 && <PublicRecordCandidates candidates={prCandidates} onPick={c => fillBlanks({ county: c.county, key: c.key })} />}
+          {(formData._prNotes || []).length > 0 && (
+            <ul style={{ margin: "8px 0 0", paddingLeft: "18px", fontSize: "12px", color: "#9A6700" }}>
+              {formData._prNotes.map((n, i) => <li key={i}>{n}</li>)}
+            </ul>
+          )}
+          {formData._prPlat && <div style={{ fontSize: "12px", marginTop: "6px" }}><a href={formData._prPlat} target="_blank" rel="noopener noreferrer">Open the recorded plat (Volusia County) ↗</a></div>}
+          {Object.keys(formData._pr || {}).length > 0 && (
+            <details style={{ marginTop: "8px", fontSize: "12px", color: "#57606A" }}>
+              <summary style={{ cursor: "pointer" }}>Where each public-records value came from</summary>
+              <ul style={{ margin: "6px 0 0", paddingLeft: "18px" }}>
+                {Object.entries(formData._pr).map(([k, src]) => <li key={k}><code>{k}</code>: {String(formData[k] ?? "")} — {src}</li>)}
+              </ul>
+            </details>
+          )}
         </div>
       )}
 
@@ -2571,7 +2743,7 @@ const DEFAULT_SETTINGS = {
 
   const visibleTabs = TABS.filter(t => !t.admin || isStaff);
 
-  const populated = Object.values(formData).filter(v => v && (Array.isArray(v) ? v.length > 0 : v !== "")).length;
+  const populated = Object.entries(formData).filter(([k]) => !k.startsWith("_")).map(([, v]) => v).filter(v => v && (Array.isArray(v) ? v.length > 0 : v !== "")).length;
 
   return (
     <div style={{ minHeight: "calc(100vh - var(--ws-header-h))" }}>
@@ -2587,11 +2759,12 @@ const DEFAULT_SETTINGS = {
 
       {/* Content */}
       <div style={{ maxWidth: "1100px", margin: "0 auto", padding: "28px 24px" }}>
-        {tab === "search" && <SearchImport settings={settings} onImport={handleImport} onOpenSheets={() => setTab("output")} />}
+        {tab === "search" && <SearchImport settings={settings} onImport={handleImport} onOpenSheets={() => setTab("output")}
+          onStart={(data) => { setFormData(data); setTab("output"); }} />}
         <div style={{ display: tab === "report" ? "block" : "none" }}>
           <CrossSystemReport settings={settings} onImport={handleImport} onViewForm={() => setTab("output")} />
         </div>
-        {tab === "output" && <FormsOutput formData={formData} />}
+        {tab === "output" && <FormsOutput formData={formData} onFill={handleImport} />}
 
         {/* Staff-only tabs */}
         {tab === "matching" && (isStaff ? <AgentMatchingTab settings={settings} /> : <div style={{ color: "#57606A" }}>Agent Matching is for staff.</div>)}
