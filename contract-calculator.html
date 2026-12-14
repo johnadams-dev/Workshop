@@ -415,7 +415,7 @@
                     <div class="ai-confidence" id="effectiveDateConfidence"></div>
                 </div>
                 <div class="form-group">
-                    <label>Initial Deposit (days) <span class="label-description">Line 33 — If blank, use 3 days</span></label>
+                    <label>Initial Deposit (days) <span class="label-description">Line 33 (ASIS-8: 30) — If blank, use 3 days</span></label>
                     <input type="number" id="initialDeposit" value="3" min="0" required>
                     <div class="ai-confidence" id="initialDepositConfidence"></div>
                 </div>
@@ -428,7 +428,7 @@
                     <div class="ai-confidence" id="additionalDepositConfidence"></div>
                 </div>
                 <div class="form-group">
-                    <label>Closing Date <span class="label-description">Line 53</span></label>
+                    <label>Closing Date <span class="label-description">Line 53 (ASIS-8: 55)</span></label>
                     <input type="date" id="closingDate" required>
                     <div class="ai-confidence" id="closingDateConfidence"></div>
                 </div>
@@ -449,14 +449,24 @@
                 <div class="ai-confidence" id="transactionTypeConfidence"></div>
             </div>
 
+            <div class="form-group">
+                <label>Contract version <span class="label-description">At the foot of each page. On ASIS-8, a deadline counted back from closing that lands on a weekend or holiday moves to the business day before; on 7x and older, the business day after</span></label>
+                <select id="contractVersion" style="width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);">
+                    <option value="">Not sure (ASIS-8 if the effective date is Dec 14, 2026 or later)</option>
+                    <option value="ASIS-8">ASIS-8 (Rev. 12/26)</option>
+                    <option value="ASIS-7x">ASIS-7x or older</option>
+                </select>
+                <div class="ai-confidence" id="contractVersionConfidence"></div>
+            </div>
+
             <div class="grid-2">
                 <div class="form-group" id="financingGroup">
-                    <label>Financing Contingency (days) <span class="label-description">Line 89 (Paragraph 8b) — If blank, use 30 days</span></label>
+                    <label>Financing Contingency (days) <span class="label-description">Line 89, ASIS-8: 91 (Paragraph 8b) — If blank, use 30 days</span></label>
                     <input type="number" id="financingDays" value="30" min="0">
                     <div class="ai-confidence" id="financingDaysConfidence"></div>
                 </div>
                 <div class="form-group">
-                    <label>Title Insurance (days before closing) <span class="label-description">Line 155 — If blank, use 15 days (or 5 if cash)</span></label>
+                    <label>Title Insurance (days before closing) <span class="label-description">Line 155 (ASIS-8: 157) — If blank, use 15 days (or 5 if cash)</span></label>
                     <input type="number" id="titleDays" value="15" min="0" required>
                     <div class="ai-confidence" id="titleDaysConfidence"></div>
                 </div>
@@ -464,12 +474,12 @@
 
             <div class="grid-2">
                 <div class="form-group">
-                    <label>Flood Zone (days) <span class="label-description">Line 225 — If blank, use 20 days</span></label>
+                    <label>Flood Zone (days) <span class="label-description">Line 225 (ASIS-8: 227) — If blank, use 20 days</span></label>
                     <input type="number" id="floodDays" value="20" min="0" required>
                     <div class="ai-confidence" id="floodDaysConfidence"></div>
                 </div>
                 <div class="form-group">
-                    <label>Inspection Period (days) <span class="label-description">Line 261 (Paragraph 12a) — If blank, use 15 days</span></label>
+                    <label>Inspection Period (days) <span class="label-description">Line 261, ASIS-8: 263 (Paragraph 12a) — If blank, use 15 days</span></label>
                     <input type="number" id="inspectionDays" value="15" min="0" required>
                     <div class="ai-confidence" id="inspectionDaysConfidence"></div>
                 </div>
@@ -897,19 +907,20 @@
     // ── GEMINI VIA SERVER-SIDE PROXY ────────────────────────────────
     // The proxy holds the actual Gemini API key — nothing sensitive here.
     async function extractWithGeminiProxy(base64Pdf) {
-        const prompt = `Extract data from this Florida FAR/BAR Residential Contract PDF.
+        const prompt = `Extract data from this Florida Realtors/Florida Bar residential contract PDF. The AS IS contract comes in more than one version (ASIS-7, ASIS-7x, ASIS-8) and their line numbers differ, so use the paragraph to find each blank; the line numbers below are for ASIS-7x and, in brackets, ASIS-8.
 
 Return a JSON object with these exact fields:
-- propertyAddress (string): Full address from line 7
+- contractForm (string): the form and version printed at the foot of the pages, e.g. "ASIS-8" or "ASIS-7x" (from "FloridaRealtors/FloridaBar-ASIS-8"); "" if none is printed
+- propertyAddress (string): Full address from Paragraph 1(a), line 7
 - effectiveDate (string YYYY-MM-DD): Date from line 2
-- closingDate (string YYYY-MM-DD): Date from line 53
-- initialDepositDays (number): Days from line 33, default 3 if blank
-- additionalDepositDays (number): The additional escrow deposit spans lines 36-37 — line 36 is a number of days, line 37 is a dollar amount. Line 37 is what determines whether an additional deposit exists at all: if line 37 is blank, there is NO additional deposit, and you must return 0 regardless of anything written on line 36. Only if line 37 has a dollar amount should you look at line 36 for the day count (default 10 if line 36 itself is blank but line 37 is filled in).
-- financingDays (number): Days from line 89, default 30 if blank
-- titleDays (number): Days before closing from line 155, default 15 if blank
-- floodDays (number): Days from line 225, default 20 if blank
-- inspectionDays (number): Days from line 261, default 15 if blank
-- transactionType (string "cash" or "financed"): Determine this from the checkboxes, not from whether fields elsewhere happen to contain text. If the checkbox on line 88 (Paragraph 8(a)) is checked, this is a CASH transaction — return "cash" even if fields in the financing section (Paragraph 8(b) and its sub-fields) are also filled in, since those are frequently left over/inapplicable on a cash deal. Only return "financed" if the checkbox on line 89 (Paragraph 8(b)) is checked instead. Line 88 always takes priority over the presence of financing text — check the actual checkbox, don't infer the type from which fields have values.
+- closingDate (string YYYY-MM-DD): Closing Date in Paragraph 4, line 53 [55]
+- initialDepositDays (number): Days in Paragraph 2(a), line 33 [30], default 3 if blank
+- additionalDepositDays (number): The additional escrow deposit in Paragraph 2(b) spans lines 36-37 — line 36 is a number of days, line 37 is a dollar amount. Line 37 is what determines whether an additional deposit exists at all: if line 37 is blank, there is NO additional deposit, and you must return 0 regardless of anything written on line 36. Only if line 37 has a dollar amount should you look at line 36 for the day count (default 10 if line 36 itself is blank but line 37 is filled in).
+- financingDays (number): Days in Paragraph 8(b), line 89 [91], default 30 if blank
+- titleDays (number): Days before closing in Paragraph 9(c), line 155 [157], default 15 if blank
+- floodDays (number): Days in Paragraph 10(d), line 225 [227], default 20 if blank
+- inspectionDays (number): Days in Paragraph 12(a), line 261 [263], default 15 if blank
+- transactionType (string "cash" or "financed"): Determine this from the checkboxes, not from whether fields elsewhere happen to contain text. If the checkbox in Paragraph 8(a), line 88 [90], is checked, this is a CASH transaction — return "cash" even if fields in the financing section (Paragraph 8(b) and its sub-fields) are also filled in, since those are frequently left over/inapplicable on a cash deal. Only return "financed" if the checkbox in Paragraph 8(b), line 89 [91], is checked instead. Paragraph 8(a) always takes priority over the presence of financing text — check the actual checkbox, don't infer the type from which fields have values.
 
 Return numbers for all "days" fields. All dates must be YYYY-MM-DD format.`;
 
@@ -931,6 +942,7 @@ Return numbers for all "days" fields. All dates must be YYYY-MM-DD format.`;
                     responseSchema: {
                         type: 'object',
                         properties: {
+                            contractForm:          { type: 'string' },
                             propertyAddress:       { type: 'string' },
                             effectiveDate:         { type: 'string' },
                             closingDate:           { type: 'string' },
@@ -975,6 +987,8 @@ Return numbers for all "days" fields. All dates must be YYYY-MM-DD format.`;
             floodDays:         { value: parsed.floodDays               ?? 20,         confidence: 0.87 },
             inspectionDays:    { value: parsed.inspectionDays          ?? 15,         confidence: 0.91 },
             transactionType:   { value: parsed.transactionType         || 'financed', confidence: 0.94 },
+            // The version at the foot of the page: ASIS-8, else 7x and older; blank when not read
+            contractVersion:   { value: /ASIS-?8/i.test(parsed.contractForm || '') ? 'ASIS-8' : (/ASIS-?7/i.test(parsed.contractForm || '') ? 'ASIS-7x' : ''), confidence: 0.9 },
         };
     }
 
@@ -984,6 +998,7 @@ Return numbers for all "days" fields. All dates must be YYYY-MM-DD format.`;
             const input   = document.getElementById(fieldId);
             const confEl  = document.getElementById(fieldId + 'Confidence');
             if (!input) continue;
+            if (key === 'contractVersion' && !extracted.value) continue;   // version not read: leave the choice
 
             if (key === 'transactionType') {
                 const r = document.getElementById(extracted.value + 'Radio');
@@ -1046,6 +1061,7 @@ Return numbers for all "days" fields. All dates must be YYYY-MM-DD format.`;
                     titleDays: document.getElementById('titleDays').value,
                     floodDays: document.getElementById('floodDays').value,
                     inspectionDays: document.getElementById('inspectionDays').value,
+                    contractForm: document.getElementById('contractVersion').value || null,
                 }),
             });
             data = await r.json();
