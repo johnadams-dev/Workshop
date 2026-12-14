@@ -15,12 +15,16 @@
 //           data-tools="off"                        (optional: hide "← Tools", e.g. on the Tools page)
 //           data-tools-href="./index.html?view=tools" (optional: where "← Tools" goes; then it's
 //                                                    "← Tools" in the phone app too, e.g. on Agent Hub)
-//           data-signout="off">                     (optional: no Sign out in the person menu)
+//           data-signout="off"                      (optional: no Sign out in the person menu)
+//           data-kicker="Terrie O'Connor Realtors"  (optional: the small line above the title)
+//           data-mark="off"                         (optional: no "AC" square, e.g. for invited outsiders)
+//           data-brand-href="./partner.html">       (optional: where the brand goes; "off" = not a link)
 //     <button class="ws-btn sm gold">…</button>     (optional page buttons, kept on the right;
 //                                                    give one class "ws-fold" and on a phone it
 //                                                    moves into the ☰ menu instead)
 //   </header>
 //   <script src="workshop-header.js?v=1" defer></script>
+// Any data- setting can be changed later; call WorkshopHeader.refresh() after.
 //
 // Inside the phone app (Capacitor) the home page is Agent Hub, so "← Tools"
 // becomes "← Agent Hub". The signed-in person comes from auth.js (the
@@ -61,6 +65,11 @@
     const canSignOut = cfg.signout !== 'off' && window.Auth && typeof Auth.signOut === 'function';
 
     host.querySelector('.ws-brand-title').textContent = title;
+    host.querySelector('.ws-brand-kicker').textContent = cfg.kicker || 'Adams Cameron';
+    host.querySelector('.ws-brand-mark').style.display = cfg.mark === 'off' ? 'none' : '';
+    const brand = host.querySelector('.ws-brand');
+    if (cfg.brandHref === 'off') brand.removeAttribute('href');
+    else brand.setAttribute('href', cfg.brandHref || (inApp() ? './agent-hub.html' : './index.html'));
     host.querySelector('.ws-top-links').innerHTML =
       ls.map(l => `<a class="ws-toplink" href="${esc(l.href)}">${esc(l.label)}</a>`).join('') + userHtml();
 
