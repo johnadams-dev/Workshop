@@ -6,59 +6,29 @@
 <title>Scorecard Report · Adams Cameron & Co.</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="workshop.css?v=2">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="auth.js"></script>
+<script src="workshop-header.js?v=2" defer></script>
 <style>
 /* Shell (auth gate, topbar, tables, buttons, filters) copied from
-   review-engine.html — same dark manager-dashboard theme, same DI/auth
+   review-engine.html — same manager-dashboard shell (now the shared light look), same DI/auth
    convention, per scorecard-report-plan.md's "modeled on review-engine.html's
    shell" instruction. */
 :root {
-  --ink:        #0d1117;
-  --ink-mid:    #161b22;
-  --ink-light:  #21262d;
-  --ink-border: #30363d;
-  --amber:      #d29922;
-  --amber-bg:   rgba(210,153,34,.12);
-  --green:      #3fb950;
-  --green-bg:   rgba(63,185,80,.1);
-  --red:        #f85149;
-  --red-bg:     rgba(248,81,73,.1);
-  --blue:       #58a6ff;
-  --blue-bg:    rgba(88,166,255,.1);
-  --text:       #e6edf3;
-  --text-muted: #8b949e;
-  --text-dim:   #484f58;
-  --mono:       'IBM Plex Mono', monospace;
-  --sans:       'IBM Plex Sans', sans-serif;
-  --r:          6px;
-  /* Chart series — dataviz reference palette's dark steps, validated
-     (validate_palette.js, all-pairs) against the card surface #161b22. */
-  --series-1:   #3987e5;
-  --series-2:   #d95926;
-  --series-3:   #199e70;
-  --grid:       #262c34;
-  --axis:       #3b434d;
+  /* Mapped onto the shared light look (workshop.css), 2026-12-13. Chart series = the dataviz
+     reference palette's light steps, validated (validate_palette.js) on #ffffff:
+     adjacent for all 8 office colours, all-pairs for series 1-3. */
+  --ink: var(--ws-bg); --ink-mid: var(--ws-surface); --ink-light: var(--ws-surface-2, #F0F3F6); --ink-border: var(--ws-border); --amber: var(--ws-amber); --amber-bg: var(--ws-amber-bg); --green: var(--ws-green); --green-bg: var(--ws-green-bg); --red: var(--ws-red); --red-bg: var(--ws-red-bg); --blue: var(--ws-blue); --blue-bg: var(--ws-blue-bg); --text: var(--ws-text); --text-muted: var(--ws-muted); --text-dim: var(--ws-dim); --mono: var(--ws-mono); --sans: var(--ws-sans); --r: 6px; --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --grid: #e7e7e7; --axis: #c2c2c2;
 }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html { font-size: 14px; }
-body { font-family: var(--sans); background: var(--ink); color: var(--text); min-height: 100vh; }
+body { min-height: 100vh; }
 
-#auth-gate { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; gap: 1.5rem; }
-#auth-gate h1 { font-size: 1.4rem; color: var(--amber); }
+#auth-gate { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1.25rem; margin: 64px auto; padding: 40px 32px; max-width: 380px; width: calc(100% - 32px); background: var(--ws-surface); border: 1px solid var(--ws-border); border-radius: 12px; box-shadow: var(--ws-shadow); text-align: center; }
+#auth-gate h1 { font-size: 1.4rem; color: var(--ws-navy); }
 #auth-gate p  { color: var(--text-muted); font-size: 0.9rem; }
 
-.topbar {
-  background: var(--ink-mid); border-bottom: 1px solid var(--ink-border);
-  padding: 0 1rem; height: 48px; display: flex; align-items: center;
-  justify-content: space-between; position: sticky; top: 0; z-index: 50;
-}
-.topbar-title { font-size: 0.85rem; font-weight: 600; letter-spacing: .05em; color: var(--text-muted); }
-.topbar-title span { color: var(--amber); }
-.topbar-back { font-size: 0.8rem; color: var(--text-muted); text-decoration: none; }
-.topbar-back:hover { color: var(--text); }
 
 .content { max-width: 1180px; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
 
@@ -82,7 +52,7 @@ th {
 td { padding: 0.5rem 0.8rem; border-bottom: 1px solid var(--ink-border); vertical-align: middle; }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 tr:last-child td { border-bottom: none; }
-tr:hover td { background: rgba(255,255,255,.02); }
+tr:hover td { background: rgba(27,58,92,.03); }
 
 .btn {
   display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.9rem;
@@ -170,7 +140,7 @@ tr.total-row td { font-weight: 600; border-top: 1px solid var(--ink-border); }
 .chart-tip {
   position: absolute; pointer-events: none; background: var(--ink-light); border: 1px solid var(--ink-border);
   border-radius: 6px; padding: 0.4rem 0.55rem; font-size: 0.74rem; white-space: nowrap; display: none; z-index: 5;
-  box-shadow: 0 4px 14px rgba(0,0,0,.35);
+  box-shadow: 0 4px 14px rgba(15,30,50,.12);
 }
 .chart-tip .tip-month { color: var(--text-muted); margin-bottom: 0.2rem; }
 .chart-tip .tip-row { display: flex; align-items: center; gap: 0.4rem; }
@@ -182,7 +152,7 @@ tr.total-row td { font-weight: 600; border-top: 1px solid var(--ink-border); }
 .metric-detail { font-size: 0.74rem; color: var(--text-dim); margin-top: 0.1rem; }
 .breakdown-toggle { background: none; border: none; color: var(--blue); font: inherit; font-size: 0.72rem; cursor: pointer; padding: 0; }
 .breakdown-toggle:hover { text-decoration: underline; }
-.breakdown-row td { background: rgba(255,255,255,.015); padding: 0; }
+.breakdown-row td { background: rgba(27,58,92,.025); padding: 0; }
 .breakdown-row th, .breakdown-row td { padding: 0.4rem 0.9rem 0.4rem 2rem; }
 .goal-set   { font-size: 0.78rem; font-family: var(--mono); }
 .goal-none  { color: var(--text-dim); font-size: 0.76rem; }
@@ -195,7 +165,8 @@ tr.total-row td { font-weight: 600; border-top: 1px solid var(--ink-border); }
 }
 </style>
 </head>
-<body>
+<body class="ws">
+<header id="ws-header" data-title="Scorecard Report" data-feedback="scorecard-report"></header>
 
 <!-- Auth gate -->
 <div id="auth-gate">
@@ -206,14 +177,6 @@ tr.total-row td { font-weight: 600; border-top: 1px solid var(--ink-border); }
 
 <!-- App (hidden until auth) -->
 <div id="app" style="display:none">
-  <div class="topbar">
-    <span class="topbar-title">Scorecard <span>Report</span></span>
-    <div style="display:flex;align-items:center;gap:1rem">
-      <a href="./feedback.html?tool=scorecard-report" class="topbar-back">Feedback</a>
-      <a href="index.html" class="topbar-back">← Tools</a>
-    </div>
-  </div>
-
   <div class="content">
     <div class="filters">
       <input type="month" id="filter-month" onchange="loadData()" title="Latest month shown">
@@ -1109,10 +1072,10 @@ async function loadOfficePanel(key) {
 // GCI stacked by office (2026-11-23, John Adams): one bar per month, a segment
 // per office, on the GCI detail page. Always every office, whatever office is
 // picked above. Colors follow the office (alphabetical, the by-office order),
-// the dataviz reference palette's dark steps, validated all 8 against the card
-// surface #161b22; a 9th office onward folds into "Other offices". GCI with no
+// the dataviz reference palette's light steps, validated all 8 against the card
+// surface #ffffff; a 9th office onward folds into "Other offices". GCI with no
 // office on the deal or the agent shows as "No office" (all-offices view only).
-const OFFICE_COLORS = ["#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#0ca30c", "#9085e9", "#e66767"];
+const OFFICE_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
 function renderOfficeStack(m, data, range) {
   const panel = document.getElementById("office-stack-panel");
   if (!panel) return;
@@ -1123,7 +1086,7 @@ function renderOfficeStack(m, data, range) {
   let groups = data.offices.map((o, k) => ({ name: o.office_name, color: OFFICE_COLORS[k], values: months.map(d => val(o, d)) }));
   if (groups.length > OFFICE_COLORS.length) {
     const rest = groups.slice(OFFICE_COLORS.length - 1);
-    groups = [...groups.slice(0, OFFICE_COLORS.length - 1), { name: "Other offices", color: "#8b949e", values: months.map((_, i) => rest.reduce((s, g) => s + g.values[i], 0)) }];
+    groups = [...groups.slice(0, OFFICE_COLORS.length - 1), { name: "Other offices", color: "#8c8c8c", values: months.map((_, i) => rest.reduce((s, g) => s + g.values[i], 0)) }];
   }
   if (!document.getElementById("filter-office").value) { // the trend total is all offices here
     const none = months.map((d, i) => {

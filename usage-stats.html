@@ -6,30 +6,22 @@
   <title>Tool Usage — Workshop</title>
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
-  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="workshop.css?v=2">
   <script src="https://accounts.google.com/gsi/client" async></script>
   <script src="auth.js"></script>
+<script src="workshop-header.js?v=2" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --ink: #1a1a2e; --ink-soft: #2d2d4a; --gold: #c9a84c;
-      --cream: #faf8f3; --cream-dark: #f0ece0; --slate: #5a5a78;
-      --muted: #8a8aa8; --card-bg: #fff;
-      --shadow: 0 2px 20px rgba(26,26,46,.08);
+      /* Mapped onto the shared look (workshop.css), 2026-12-13 */
+      --ink: var(--ws-navy); --ink-soft: var(--ws-text); --gold: var(--ws-gold-dark); --cream: var(--ws-bg); --cream-dark: var(--ws-border-soft); --slate: var(--ws-muted); --muted: var(--ws-dim); --card-bg: var(--ws-surface); --shadow: var(--ws-shadow);
     }
-    body { font-family: 'DM Sans', sans-serif; background: var(--cream); color: var(--ink); min-height: 100vh; }
+    body { min-height: 100vh; }
 
-    header {
-      background: var(--ink); padding: 0 2rem; display: flex;
-      align-items: center; justify-content: space-between; height: 56px;
-    }
-    .logo { font-family: 'Cormorant Garamond', serif; color: var(--gold); font-size: 1.25rem; font-weight: 600; text-decoration: none; }
-    .back-link { font-size: 0.8rem; color: rgba(255,255,255,.6); text-decoration: none; }
-    .back-link:hover { color: var(--gold); }
 
     .container { max-width: 1100px; margin: 0 auto; padding: 2rem 1.5rem; }
-    h1 { font-family: 'Cormorant Garamond', serif; font-size: 2rem; font-weight: 600; margin-bottom: .25rem; }
+    h1 { color: var(--ws-navy); font-size: 2rem; font-weight: 600; margin-bottom: .25rem; }
     .subtitle { color: var(--slate); font-size: .9rem; margin-bottom: 1.75rem; }
 
     /* period tabs */
@@ -101,7 +93,7 @@
 
     /* drill-down modal */
     .modal-backdrop {
-      display: none; position: fixed; inset: 0; background: rgba(26,26,46,.5);
+      display: none; position: fixed; inset: 0; background: rgba(27,58,92,.5);
       align-items: center; justify-content: center; z-index: 100; padding: 1rem;
     }
     .modal-card {
@@ -121,25 +113,21 @@
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       min-height: 60vh; gap: 1rem; text-align: center;
     }
-    #signin-screen h2 { font-family: 'Cormorant Garamond', serif; font-size: 1.5rem; }
+    #signin-screen h2 { color: var(--ws-navy); font-size: 1.5rem; }
     #signin-screen p { color: var(--slate); font-size: .9rem; }
     #denied-screen {
       display: none; flex-direction: column; align-items: center; justify-content: center;
       min-height: 60vh; gap: .75rem; text-align: center;
     }
-    #denied-screen h2 { font-family: 'Cormorant Garamond', serif; font-size: 1.5rem; color: #c0392b; }
+    #denied-screen h2 { color: var(--ws-navy); font-size: 1.5rem; color: var(--ws-red); }
     #denied-screen p { color: var(--slate); font-size: .9rem; }
     #data-screen { display: none; }
     .spinner { color: var(--muted); font-size: .9rem; }
   </style>
 </head>
-<body>
+<body class="ws">
 
-<header>
-  <a href="./index.html" class="logo">Workshop</a>
-  <a href="./feedback.html?tool=usage-stats" class="back-link">Feedback</a>
-  <a href="./index.html" class="back-link">← Tools</a>
-</header>
+<header id="ws-header" data-title="Tool Usage" data-feedback="usage-stats"></header>
 
 <div class="container">
   <div style="padding:10px 0 0;text-align:left"></div>
@@ -397,8 +385,9 @@ function renderSms(sms) {
 // Stacked lines, one band per tool, so the top edge is total usage. The
 // busiest tools get their own band; the rest share "Other".
 const CHART_TOP_N = 7;
-const CHART_COLORS = ['#c9a84c', '#2d2d4a', '#1d9e75', '#c0602b', '#5a7bb5', '#9b5a8c', '#7a9a3a'];
-const CHART_OTHER = '#c8c4b8';
+// Validated light categorical steps on #ffffff (the shared look, 2026-12-13); fixed order, never cycled
+const CHART_COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2'];
+const CHART_OTHER = '#8c8c8c';
 let _chart = null;
 
 // Buckets arrive as Eastern local "YYYY-MM-DDTHH:MI"; read them as local
@@ -461,12 +450,12 @@ function renderChart(series) {
       maintainAspectRatio: false,
       interaction: { mode: 'index', intersect: false },
       scales: {
-        x: { grid: { display: false }, ticks: { color: '#8a8aa8', maxRotation: 0, autoSkipPadding: 12 } },
-        y: { stacked: true, beginAtZero: true, grid: { color: '#f0ece0' },
-             ticks: { color: '#8a8aa8', precision: 0 } },
+        x: { grid: { display: false }, ticks: { color: '#57606a', maxRotation: 0, autoSkipPadding: 12 } },
+        y: { stacked: true, beginAtZero: true, grid: { color: '#e7e7e7' },
+             ticks: { color: '#57606a', precision: 0 } },
       },
       plugins: {
-        legend: { position: 'bottom', labels: { boxWidth: 12, boxHeight: 12, color: '#5a5a78', font: { family: 'DM Sans' } } },
+        legend: { position: 'bottom', labels: { boxWidth: 12, boxHeight: 12, color: '#57606a', font: { family: 'IBM Plex Sans' } } },
         tooltip: {
           itemSort: (a, b) => b.datasetIndex - a.datasetIndex,
           filter: item => item.raw > 0,
