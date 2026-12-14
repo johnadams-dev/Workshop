@@ -14,7 +14,7 @@
 /* Vendor Directory — replaces the AppSheet "Vendors" app. Agents and staff
    browse approved vendors and add new ones; any admin reviews them first.
    Backed by server/vendor-routes.js (GET/POST /vendors, PUT /vendors/:id,
-   POST /vendors/:id/review, POST /vendors/admin/import-sheet).
+   POST /vendors/:id/review).
    Plan: server/docs/web-hosting-and-agent-app-plan.md, "Vendor list". */
 :root {
     /* Mapped onto the shared look (workshop.css), 2026-12-13 */
@@ -167,7 +167,6 @@ form.vform { background: var(--surface); border: 1px solid var(--border); border
         <option value="all">Everything</option>
       </select>
       <input type="search" id="rq" placeholder="Search…" aria-label="Search review list" style="padding:8px 10px;border:1px solid var(--border);border-radius:7px;font:inherit;flex:1 1 180px">
-      <button class="btn" id="importBtn" title="Brings in rows from the AppSheet's Vendor List sheet that haven't been imported yet, as waiting for review">Import from AppSheet sheet</button>
       <a class="btn" href="./vendor.html?preview=welcome" target="_blank" rel="noopener" style="text-decoration:none" title="The page vendors see from the welcome and renewal emails, with the vendor agreement">Preview vendor page</a>
     </div>
     <div id="rlist"></div>
@@ -223,7 +222,6 @@ async function start() {
   document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
   ['q', 'fCat', 'fArea'].forEach(id => document.getElementById(id).addEventListener('input', renderBrowse));
   ['rStatus', 'rq'].forEach(id => document.getElementById(id).addEventListener('input', renderReview));
-  document.getElementById('importBtn').onclick = importSheet;
   document.getElementById('shareModeBtn').onclick = () => setShareMode(!S.sharing);
   if (S.visitor) {
     document.querySelector('.tab[data-tab="add"]').hidden = true;
@@ -586,20 +584,6 @@ function replace(v) {
     const c = document.getElementById('reviewCount'); c.textContent = n; c.hidden = !n;
   }
   renderBrowse(); renderReview();
-}
-
-async function importSheet() {
-  if (!confirm('Bring in vendors from the AppSheet "Vendor List" sheet?\n\nRows already imported are skipped. New ones arrive as waiting for review.')) return;
-  const btn = document.getElementById('importBtn'); btn.disabled = true; btn.textContent = 'Importing…';
-  try {
-    const r = await Auth.api('/vendors/admin/import-sheet', { body: {} });
-    const lists = await Auth.api('/vendors/lists');
-    S.cats = lists.categories; S.areas = lists.areas;
-    renderFilters(); resetAddForm();
-    await loadAll();
-    toast(`${r.added} vendor${r.added === 1 ? '' : 's'} imported${r.merged ? `, ${r.merged} sheet rows merged into a vendor listed under another category` : ''}${r.skipped ? `, ${r.skipped} already here` : ''}.`);
-  } catch (e) { toast(e.message, true); }
-  btn.disabled = false; btn.textContent = 'Import from AppSheet sheet';
 }
 
 // ── Add / edit form ───────────────────────────────────────────────────────
