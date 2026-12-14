@@ -8,22 +8,24 @@
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="auth.js"></script>
+<script src="workshop-header.js?v=2" defer></script>
+<link rel="stylesheet" href="workshop.css?v=2">
 <style>
-:root { --navy:#123a5e; --blue:#2b77ab; --gold:#e3b23c; --bg:#f4f6f9; --line:#dde1e9; --text:#1a2c3d; --muted:#5f6875; --bad:#b3261e; }
+:root {
+    /* Mapped onto the shared look (workshop.css), 2026-12-13 */
+    --navy: var(--ws-navy); --blue: var(--ws-blue); --gold: var(--ws-gold); --bg: var(--ws-bg); --line: var(--ws-border); --text: var(--ws-text); --muted: var(--ws-muted); --bad: var(--ws-red);
+  }
 * { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif; }
-.topbar { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:12px 20px; background:var(--navy); color:#fff; }
-.topbar b { font-size:17px; }
-.topbar a { color:#fff; text-decoration:none; font-size:14px; margin-left:16px; white-space:nowrap; }
+body { margin:0; font-size:15px; line-height:1.45; }
 .wrap { max-width:1240px; margin:0 auto; padding:18px 16px 40px; }
-.card { background:#fff; border:1px solid var(--line); border-radius:8px; padding:16px; margin-bottom:14px; }
+.card { background: var(--ws-surface); border:1px solid var(--line); border-radius:8px; padding:16px; margin-bottom:14px; }
 .card h2 { margin:0 0 10px; font-size:15px; color:var(--navy); }
 label { display:block; font-size:13px; font-weight:600; margin:0 0 4px; color:var(--muted); }
-input, select, textarea { width:100%; font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--text); }
+input, select, textarea { width:100%; font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background: var(--ws-surface); color:var(--text); }
 textarea { min-height:190px; resize:vertical; }
 .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; align-items:end; }
 .btn { font:inherit; font-weight:600; padding:9px 16px; border-radius:6px; border:1px solid var(--navy); background:var(--navy); color:#fff; cursor:pointer; white-space:nowrap; }
-.btn.alt { background:#fff; color:var(--navy); }
+.btn.alt { background: var(--ws-surface); color:var(--navy); }
 .btn:disabled { opacity:.55; cursor:default; }
 .msg { margin:10px 0 0; font-size:14px; color:var(--muted); }
 .msg.bad { color:var(--bad); font-weight:600; }
@@ -31,11 +33,11 @@ textarea { min-height:190px; resize:vertical; }
 @media (max-width:900px) { .work { grid-template-columns:1fr; } }
 .slots { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-bottom:10px; }
 /* Photos are the tiles' backgrounds: on iPhones an image inside a button spills out of it and covers its neighbors. */
-.slots button, .grid button { position:relative; padding:0; background:#dfe5ea center/cover no-repeat; cursor:pointer; aspect-ratio:4/3; }
+.slots button, .grid button { position:relative; padding:0; background:var(--ws-surface-2) center/cover no-repeat; cursor:pointer; aspect-ratio:4/3; }
 .slots button { border:3px solid transparent; border-radius:6px; }
 .slots button.on { border-color:var(--gold); }
 .slots span { position:absolute; left:0; bottom:0; padding:1px 5px; background:rgba(0,0,0,.65); color:#fff; font-size:11px; }
-.tray { padding:12px; margin-bottom:14px; background:#fdf6e3; border:2px solid var(--gold); border-radius:8px; }
+.tray { padding:12px; margin-bottom:14px; background:var(--ws-gold-bg); border:2px solid var(--gold); border-radius:8px; }
 .tray h3, .library h3 { margin:0 0 2px; font-size:14px; color:var(--navy); }
 .tray p, .library p { margin:0 0 8px; font-size:13px; color:var(--muted); }
 .library { padding-top:12px; border-top:1px solid var(--line); }
@@ -44,7 +46,7 @@ textarea { min-height:190px; resize:vertical; }
 .grid button.used::before { content:""; position:absolute; inset:0; background:rgba(255,255,255,.65); }
 .grid button.used::after { content:"On flyer"; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); padding:1px 6px; border-radius:3px; background:var(--navy); color:#fff; font-size:11px; font-weight:600; white-space:nowrap; }
 .grid button:hover { border-color:var(--blue); }
-.sheet { width:100%; aspect-ratio:8.5/11; overflow:hidden; background:#fff; border:1px solid var(--line); position:relative; }
+.sheet { width:100%; aspect-ratio:8.5/11; overflow:hidden; background: var(--ws-surface); border:1px solid var(--line); position:relative; }
 .sheet.two { aspect-ratio:8.5/22; }
 .sheet iframe { position:absolute; top:0; left:0; width:816px; height:1056px; border:0; transform-origin:0 0; pointer-events:none; }
 .sheet.two iframe { height:2112px; }
@@ -52,25 +54,22 @@ textarea { min-height:190px; resize:vertical; }
 .check input { width:auto; }
 .count.over { color:var(--bad); font-weight:600; }
 .picker { position:relative; }
-.results { position:absolute; z-index:5; top:100%; left:0; right:0; min-width:280px; margin-top:3px; max-height:320px; overflow:auto; background:#fff; border:1px solid var(--line); border-radius:6px; box-shadow:0 6px 18px rgba(0,0,0,.14); }
+.results { position:absolute; z-index:5; top:100%; left:0; right:0; min-width:280px; margin-top:3px; max-height:320px; overflow:auto; background: var(--ws-surface); border:1px solid var(--line); border-radius:6px; box-shadow:0 6px 18px rgba(0,0,0,.14); }
 .results button, .mine button { display:block; width:100%; padding:8px 10px; border:0; background:none; font:inherit; text-align:left; cursor:pointer; color:var(--text); }
 .results button + button { border-top:1px solid var(--line); }
-.results button:hover, .results button.on { background:#eef3f7; }
+.results button:hover, .results button.on { background:var(--ws-surface-2); }
 .results small, .mine small { display:block; color:var(--muted); font-size:12px; }
 .results .none { padding:9px 10px; color:var(--muted); font-size:14px; }
 .mine { margin-top:12px; }
 .mine h3 { margin:0 0 6px; font-size:13px; font-weight:600; color:var(--muted); }
 .mine .list { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:6px; }
-.mine button { border:1px solid var(--line); border-radius:6px; background:#f8fafb; }
-.mine button:hover, .mine button.on { border-color:var(--blue); background:#eef3f7; }
+.mine button { border:1px solid var(--line); border-radius:6px; background:var(--ws-bg); }
+.mine button:hover, .mine button.on { border-color:var(--blue); background:var(--ws-surface-2); }
 .hide { display:none !important; }
 </style>
 </head>
-<body>
-<div class="topbar">
-  <b>Property Flyers</b>
-  <div><a href="./feedback.html?tool=flyers">Feedback</a><a href="./index.html">&#8592; Tools</a></div>
-</div>
+<body class="ws">
+<header id="ws-header" data-title="Property Flyers" data-feedback="flyers"></header>
 <div class="wrap">
   <div id="signin" class="card hide"><h2>Sign in to make a flyer</h2><div id="g-signin-btn"></div></div>
   <div id="closed" class="card hide">Property Flyers isn't open yet.</div>

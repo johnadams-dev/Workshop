@@ -10,75 +10,47 @@
   <!-- Google Identity Services -->
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="auth.js"></script>
+  <script src="workshop-header.js?v=2" defer></script>
+  <link rel="stylesheet" href="workshop.css?v=2">
 
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-      background: #f5f3ee;
-      color: #1a1a2e;
-      min-height: 100vh;
-    }
+    body { min-height: 100vh; }
 
     /* ── Sign-in Gate ────────────────────────────────────────────────────────── */
-    #auth-gate {
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: #1a1a2e;
-    }
+    #auth-gate { display: flex; justify-content: center; padding: 64px 16px; }
     .auth-card {
-      background: white;
+      background: var(--ws-surface);
       border-radius: 16px;
       padding: 48px 40px;
       text-align: center;
       width: 360px;
-      box-shadow: 0 8px 48px rgba(0,0,0,.4);
+      max-width: 100%; border: 1px solid var(--ws-border); box-shadow: var(--ws-shadow);
     }
     .auth-logo {
-      width: 64px; height: 64px; background: #c9a84c;
+      width: 64px; height: 64px; background: var(--ws-gold);
       border-radius: 50%; display: flex; align-items: center; justify-content: center;
-      font-weight: 900; color: #1a1a2e; font-size: 22px; margin: 0 auto 20px;
+      font-weight: 900; color: var(--ws-navy); font-size: 22px; margin: 0 auto 20px;
     }
-    .auth-brand { font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #c9a84c; }
-    .auth-title { font-size: 22px; font-weight: 700; color: #1a1a2e; margin: 8px 0 6px; }
-    .auth-sub   { font-size: 14px; color: #6b7280; margin-bottom: 28px; line-height: 1.5; }
+    .auth-brand { font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ws-gold-dark); }
+    .auth-title { font-size: 22px; font-weight: 700; color: var(--ws-navy); margin: 8px 0 6px; }
+    .auth-sub   { font-size: 14px; color: var(--ws-muted); margin-bottom: 28px; line-height: 1.5; }
     #g-signin-btn { display: flex; justify-content: center; }
-    .auth-note  { font-size: 12px; color: #9ca3af; margin-top: 20px; }
+    .auth-note  { font-size: 12px; color: var(--ws-dim); margin-top: 20px; }
 
     /* ── App Shell ───────────────────────────────────────────────────────────── */
     #app { display: none; }
 
     /* ── Header ──────────────────────────────────────────────────────────────── */
-    .header {
-      background: #1a1a2e;
-      padding: 16px 28px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      position: sticky; top: 0; z-index: 100;
-      box-shadow: 0 2px 12px rgba(0,0,0,.3);
-    }
-    .header-left   { display: flex; align-items: center; gap: 16px; }
-    .header-logo   {
-      width: 36px; height: 36px; background: #c9a84c; border-radius: 50%;
-      display: flex; align-items: center; justify-content: center;
-      font-weight: 900; color: #1a1a2e; font-size: 14px; flex-shrink: 0;
-    }
-    .header-brand  { color: #c9a84c; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
-    .header-title  { color: #fff; font-size: 17px; font-weight: 300; }
-    .header-user   { font-size: 13px; color: #9a9ab8; }
-
     /* ── Loading overlay ─────────────────────────────────────────────────────── */
     #loading-overlay {
-      position: fixed; inset: 0; background: rgba(26,26,46,.7);
+      position: fixed; inset: 0; background: rgba(27,58,92,.7);
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       gap: 16px; z-index: 999; color: white; font-size: 15px;
     }
     .big-spinner {
       width: 44px; height: 44px;
-      border: 4px solid rgba(255,255,255,.25); border-top-color: #c9a84c;
+      border: 4px solid rgba(255,255,255,.25); border-top-color: var(--ws-gold);
       border-radius: 50%; animation: spin .8s linear infinite;
     }
     #loading-overlay.hidden { display: none; }
@@ -88,11 +60,11 @@
 
     /* ── Cards ───────────────────────────────────────────────────────────────── */
     .card {
-      background: white; border-radius: 14px; padding: 28px 30px;
+      background: var(--ws-surface); border-radius: 14px; padding: 28px 30px;
       margin-bottom: 18px; box-shadow: 0 2px 14px rgba(0,0,0,.06);
     }
     .card-title { font-size: 17px; font-weight: 700; margin-bottom: 5px; }
-    .card-sub   { font-size: 13px; color: #6b7280; margin-bottom: 20px; line-height: 1.5; }
+    .card-sub   { font-size: 13px; color: var(--ws-muted); margin-bottom: 20px; line-height: 1.5; }
 
     /* ── Current photo card ──────────────────────────────────────────────────── */
     .profile-row {
@@ -100,36 +72,36 @@
     }
     .profile-photo-wrap {
       width: 120px; height: 120px; border-radius: 12px; flex-shrink: 0;
-      background: #e8e4dc; overflow: hidden;
+      background: var(--ws-border); overflow: hidden;
       display: flex; align-items: center; justify-content: center;
-      border: 2px solid #e0ddd6; font-size: 32px; font-weight: 700;
-      color: #9a9ab8;
+      border: 2px solid var(--ws-border); font-size: 32px; font-weight: 700;
+      color: var(--ws-dim);
     }
     .profile-photo-wrap img { width: 100%; height: 100%; object-fit: cover; }
     .profile-info h2 { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
-    .profile-info .office { font-size: 13px; color: #c9a84c; font-weight: 600; margin-bottom: 8px; }
-    .profile-info .note { font-size: 12px; color: #9ca3af; line-height: 1.5; }
+    .profile-info .office { font-size: 13px; color: var(--ws-gold-dark); font-weight: 600; margin-bottom: 8px; }
+    .profile-info .note { font-size: 12px; color: var(--ws-dim); line-height: 1.5; }
 
     /* ── Drop zone ───────────────────────────────────────────────────────────── */
     .drop-zone {
-      border: 2px dashed #d1c9b8; border-radius: 12px;
+      border: 2px dashed var(--ws-dim); border-radius: 12px;
       padding: 36px 24px; text-align: center;
-      background: #fdfcfb; cursor: pointer;
+      background: var(--ws-surface); cursor: pointer;
       transition: border-color .18s, background .18s;
     }
     .drop-zone:hover, .drop-zone.dragover {
-      border-color: #c9a84c; background: #fdf9f0;
+      border-color: var(--ws-gold); background: var(--ws-gold-bg);
     }
     .drop-icon {
-      width: 48px; height: 48px; background: #f0ece4;
+      width: 48px; height: 48px; background: var(--ws-surface-2);
       border-radius: 50%; display: flex; align-items: center; justify-content: center;
       margin: 0 auto 12px; font-size: 22px;
     }
     .drop-title  { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
-    .drop-sub    { font-size: 13px; color: #6b7280; }
+    .drop-sub    { font-size: 13px; color: var(--ws-muted); }
     .drop-btn    {
       display: inline-block; margin-top: 14px; padding: 8px 20px;
-      background: #c9a84c; color: white; border-radius: 8px;
+      background: var(--ws-gold); color: white; border-radius: 8px;
       font-size: 13px; font-weight: 600; cursor: pointer;
     }
     #file-input { display: none; }
@@ -143,19 +115,19 @@
     .preview-panel { text-align: center; }
     .preview-label {
       font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
-      color: #6b7280; margin-bottom: 10px;
+      color: var(--ws-muted); margin-bottom: 10px;
     }
     .preview-frame {
       width: 100%; aspect-ratio: 1 / 1; border-radius: 10px;
-      overflow: hidden; background: #e8e4dc;
+      overflow: hidden; background: var(--ws-border);
       display: flex; align-items: center; justify-content: center;
-      border: 1.5px solid #e0ddd6;
+      border: 1.5px solid var(--ws-border);
     }
     .preview-frame img { width: 100%; height: 100%; object-fit: cover; }
-    .preview-frame.empty { color: #c0bdb3; font-size: 13px; }
+    .preview-frame.empty { color: var(--ws-dim); font-size: 13px; }
     .change-btn {
       background: none; border: none; cursor: pointer;
-      font-size: 13px; color: #c9a84c; font-weight: 600;
+      font-size: 13px; color: var(--ws-gold-dark); font-weight: 600;
       text-decoration: underline; margin-top: 10px;
     }
 
@@ -163,25 +135,25 @@
     #enhance-section { display: none; }
     .section-label {
       font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
-      color: #c9a84c; margin-bottom: 14px; padding-bottom: 7px;
-      border-bottom: 1px solid #f0ece4;
+      color: var(--ws-gold-dark); margin-bottom: 14px; padding-bottom: 7px;
+      border-bottom: 1px solid var(--ws-surface-2);
     }
     .enhance-opts {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
       margin-bottom: 18px;
     }
     .enhance-opt {
-      border: 1.5px solid #e0ddd6; border-radius: 10px;
+      border: 1.5px solid var(--ws-border); border-radius: 10px;
       padding: 14px 12px; cursor: pointer;
       transition: border-color .18s, background .18s;
       text-align: center;
     }
-    .enhance-opt:hover { border-color: #c9a84c; }
-    .enhance-opt.selected { border-color: #c9a84c; background: #fdf9f0; }
+    .enhance-opt:hover { border-color: var(--ws-gold); }
+    .enhance-opt.selected { border-color: var(--ws-gold); background: var(--ws-gold-bg); }
     .enhance-opt input[type="radio"] { display: none; }
     .enhance-opt-icon { font-size: 22px; margin-bottom: 7px; }
     .enhance-opt-title { font-size: 13px; font-weight: 700; margin-bottom: 3px; }
-    .enhance-opt-desc  { font-size: 11px; color: #6b7280; line-height: 1.4; }
+    .enhance-opt-desc  { font-size: 11px; color: var(--ws-muted); line-height: 1.4; }
 
     /* ── Buttons ─────────────────────────────────────────────────────────────── */
     .btn {
@@ -191,12 +163,12 @@
       cursor: pointer; border: none; transition: all .18s;
     }
     .btn:disabled { opacity: .5; cursor: not-allowed; }
-    .btn-gold  { background: #c9a84c; color: white; }
-    .btn-gold:hover:not(:disabled)  { background: #b8973b; }
-    .btn-navy  { background: #1a1a2e; color: white; }
-    .btn-navy:hover:not(:disabled)  { background: #0f0f1a; }
-    .btn-ghost { background: white; color: #1a1a2e; border: 1.5px solid #e0ddd6; }
-    .btn-ghost:hover:not(:disabled) { border-color: #c9a84c; color: #c9a84c; }
+    .btn-gold  { background: var(--ws-gold); color: white; }
+    .btn-gold:hover:not(:disabled)  { background: var(--ws-gold-dark); }
+    .btn-navy  { background: var(--ws-navy); color: white; }
+    .btn-navy:hover:not(:disabled)  { background: var(--ws-navy-dark); }
+    .btn-ghost { background: var(--ws-surface); color: var(--ws-navy); border: 1.5px solid var(--ws-border); }
+    .btn-ghost:hover:not(:disabled) { border-color: var(--ws-gold); color: var(--ws-gold); }
     .btn-row   { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 
     /* ── Spinner ─────────────────────────────────────────────────────────────── */
@@ -205,7 +177,7 @@
       border: 2px solid rgba(255,255,255,.35); border-top-color: white;
       border-radius: 50%; animation: spin .7s linear infinite; flex-shrink: 0;
     }
-    .spinner.dark { border-color: rgba(26,26,46,.18); border-top-color: #1a1a2e; }
+    .spinner.dark { border-color: rgba(27,58,92,.18); border-top-color: var(--ws-navy); }
     @keyframes spin { to { transform: rotate(360deg); } }
     .loading .spinner   { display: block; }
     .loading .btn-label { display: none; }
@@ -217,60 +189,60 @@
       margin-top: 14px;
     }
     .alert.on        { display: flex; }
-    .alert-success   { background: #d1fae5; color: #065f46; }
-    .alert-error     { background: #fee2e2; color: #7f1d1d; }
-    .alert-info      { background: #dbeafe; color: #1e3a5f; }
-    .alert-warn      { background: #fef3c7; color: #78350f; }
+    .alert-success   { background: var(--ws-green-bg); color: var(--ws-green); }
+    .alert-error     { background: var(--ws-red-bg); color: var(--ws-red); }
+    .alert-info      { background: var(--ws-blue-bg); color: var(--ws-blue); }
+    .alert-warn      { background: var(--ws-amber-bg); color: var(--ws-amber); }
 
     /* ── Link-DMGID panel ────────────────────────────────────────────────────── */
     #link-dmgid-panel { display: none; }
     .link-row { display: flex; gap: 10px; align-items: flex-end; margin-top: 12px; }
     .link-row input {
-      flex: 1; border: 1.5px solid #e0ddd6; border-radius: 8px;
+      flex: 1; border: 1.5px solid var(--ws-border); border-radius: 8px;
       padding: 9px 13px; font-size: 14px; font-family: inherit;
-      color: #1a1a2e; background: #fdfcfb;
+      color: var(--ws-navy); background: var(--ws-surface);
     }
-    .link-row input:focus { outline: none; border-color: #c9a84c; box-shadow: 0 0 0 3px rgba(201,168,76,.12); }
+    .link-row input:focus { outline: none; border-color: var(--ws-gold); box-shadow: 0 0 0 3px rgba(201,168,76,.12); }
 
     /* ── Save bar ────────────────────────────────────────────────────────────── */
     #save-bar { display: none; }
     .save-bar {
-      background: white; border-radius: 14px; padding: 20px 28px;
+      background: var(--ws-surface); border-radius: 14px; padding: 20px 28px;
       box-shadow: 0 2px 14px rgba(0,0,0,.06);
       display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
     }
     .save-bar-left { flex: 1; min-width: 180px; }
     .save-bar-title { font-weight: 700; font-size: 15px; }
-    .save-bar-sub   { font-size: 13px; color: #6b7280; margin-top: 2px; }
+    .save-bar-sub   { font-size: 13px; color: var(--ws-muted); margin-top: 2px; }
 
     /* ── Additional instructions ────────────────────────────────────────────── */
     .instructions-wrap { margin-bottom: 18px; }
     .instructions-label {
-      font-size: 12px; font-weight: 600; color: #374151;
+      font-size: 12px; font-weight: 600; color: var(--ws-text);
       text-transform: uppercase; letter-spacing: .06em; margin-bottom: 7px;
     }
     .instructions-area {
-      width: 100%; border: 1.5px solid #e0ddd6; border-radius: 10px;
+      width: 100%; border: 1.5px solid var(--ws-border); border-radius: 10px;
       padding: 11px 14px; font-size: 13px; font-family: inherit;
-      color: #1a1a2e; background: #fdfcfb; resize: vertical;
+      color: var(--ws-navy); background: var(--ws-surface); resize: vertical;
       min-height: 70px; line-height: 1.55;
       transition: border-color .18s, box-shadow .18s;
     }
     .instructions-area:focus {
-      outline: none; border-color: #c9a84c;
+      outline: none; border-color: var(--ws-gold);
       box-shadow: 0 0 0 3px rgba(201,168,76,.12);
     }
-    .instructions-area::placeholder { color: #b0aaa0; }
+    .instructions-area::placeholder { color: var(--ws-dim); }
 
     /* ── Enhancement progress bar ────────────────────────────────────────────── */
     .enhance-progress {
-      display: none; background: #f5f3ee; border-radius: 8px;
+      display: none; background: var(--ws-bg); border-radius: 8px;
       padding: 14px 18px; margin-top: 14px;
     }
     .enhance-progress.on { display: block; }
-    .progress-label { font-size: 13px; color: #4a4a6a; margin-bottom: 8px; }
-    .progress-bar-wrap { background: #e8e4dc; border-radius: 4px; height: 6px; overflow: hidden; }
-    .progress-bar { height: 100%; background: #c9a84c; border-radius: 4px; transition: width .3s; }
+    .progress-label { font-size: 13px; color: var(--ws-text); margin-bottom: 8px; }
+    .progress-bar-wrap { background: var(--ws-border); border-radius: 4px; height: 6px; overflow: hidden; }
+    .progress-bar { height: 100%; background: var(--ws-gold); border-radius: 4px; transition: width .3s; }
 
     @media (max-width: 640px) {
       .preview-grid      { grid-template-columns: 1fr; }
@@ -281,7 +253,8 @@
     }
   </style>
 </head>
-<body>
+<body class="ws">
+<header id="ws-header" data-title="Agent Photo Updater" data-feedback="photo-updater"></header>
 
 <!-- ══ SIGN-IN GATE ═══════════════════════════════════════════════════════════ -->
 <div id="auth-gate">
@@ -303,20 +276,7 @@
     <span>Loading your profile…</span>
   </div>
 
-  <div class="header">
-    <div class="header-left">
-      <div class="header-logo">AC</div>
-      <div>
-        <div class="header-brand">Adams, Cameron &amp; Co.</div>
-        <div class="header-title">Agent Photo Updater</div>
-      </div>
-    </div>
-    <div style="display:flex;align-items:center;gap:16px">
-      <a href="./feedback.html?tool=photo-updater" style="font-size:12px;color:#8a8aa8;text-decoration:none;letter-spacing:.03em">Feedback</a>
-      <a href="./index.html" style="font-size:12px;color:#8a8aa8;text-decoration:none;letter-spacing:.03em">← Tools</a>
-      <div class="header-user" id="header-user-email"></div>
-    </div>
-  </div>
+  
 
   <div class="container">
 
@@ -379,14 +339,14 @@
 
       <!-- Google Drive / URL paste -->
       <div style="margin-top: 14px; display: flex; align-items: center; gap: 10px;">
-        <div style="flex:1; height:1px; background:#e0ddd6;"></div>
-        <span style="font-size:12px; color:#9ca3af; white-space:nowrap;">or paste a Google Drive link</span>
-        <div style="flex:1; height:1px; background:#e0ddd6;"></div>
+        <div style="flex:1; height:1px; background:var(--ws-border);"></div>
+        <span style="font-size:12px; color:var(--ws-dim); white-space:nowrap;">or paste a Google Drive link</span>
+        <div style="flex:1; height:1px; background:var(--ws-border);"></div>
       </div>
       <div style="display:flex; gap:10px; margin-top:12px; align-items:flex-start;">
         <input type="url" id="url-input" placeholder="https://drive.google.com/file/d/…/view"
-          style="flex:1; border:1.5px solid #e0ddd6; border-radius:8px; padding:9px 13px;
-                 font-size:13px; font-family:inherit; color:#1a1a2e; background:#fdfcfb;"
+          style="flex:1; border:1.5px solid var(--ws-border); border-radius:8px; padding:9px 13px;
+                 font-size:13px; font-family:inherit; color:var(--ws-navy); background:var(--ws-surface);"
           onkeydown="if(event.key==='Enter') fetchFromUrl()">
         <button class="btn btn-ghost" id="btn-fetch-url" onclick="fetchFromUrl()">
           <span class="spinner dark"></span>
@@ -417,7 +377,7 @@
 
     <!-- ── AI Enhancement ────────────────────────────────────────────────────── -->
     <div class="card" id="enhance-section">
-      <div class="card-title">Enhance with AI <span style="font-size:12px;font-weight:400;color:#9ca3af;margin-left:8px;">Optional</span></div>
+      <div class="card-title">Enhance with AI <span style="font-size:12px;font-weight:400;color:var(--ws-dim);margin-left:8px;">Optional</span></div>
       <div class="card-sub">Use Gemini AI to professionally polish your photo before uploading. Your original is never permanently altered.</div>
 
       <div class="section-label">Choose an Enhancement</div>
@@ -426,7 +386,7 @@
         <label class="enhance-opt selected" id="opt-professional">
           <input type="radio" name="enhance-type" value="professional" checked>
           <div class="enhance-opt-icon">👔</div>
-          <div class="enhance-opt-title">Professional Photo <span style="font-size:10px;background:#c9a84c;color:white;padding:2px 6px;border-radius:4px;margin-left:4px;vertical-align:middle;">Recommended</span></div>
+          <div class="enhance-opt-title">Professional Photo <span style="font-size:10px;background:var(--ws-gold);color:white;padding:2px 6px;border-radius:4px;margin-left:4px;vertical-align:middle;">Recommended</span></div>
           <div class="enhance-opt-desc">Polished headshot with great lighting, natural skin tones, and a clean backdrop.</div>
         </label>
         <label class="enhance-opt" id="opt-beach">
@@ -444,7 +404,7 @@
       </div>
 
       <div class="instructions-wrap">
-        <div class="instructions-label">Additional Instructions <span style="font-size:11px;font-weight:400;color:#9ca3af;text-transform:none;letter-spacing:0;">(optional)</span></div>
+        <div class="instructions-label">Additional Instructions <span style="font-size:11px;font-weight:400;color:var(--ws-dim);text-transform:none;letter-spacing:0;">(optional)</span></div>
         <textarea class="instructions-area" id="enhance-instructions"
           placeholder="Describe any specific changes — e.g. &quot;I'd prefer a blue background&quot;, &quot;please remove my glasses&quot;, &quot;make the lighting warmer&quot;…"></textarea>
       </div>
@@ -454,7 +414,7 @@
           <span class="spinner"></span>
           <span class="btn-label">✨ Enhance with AI</span>
         </button>
-        <span id="enhance-status" style="font-size:13px;color:#6b7280;"></span>
+        <span id="enhance-status" style="font-size:13px;color:var(--ws-muted);"></span>
       </div>
 
       <div class="enhance-progress" id="enhance-progress">
@@ -507,7 +467,6 @@ Auth.ready({ tool: "Agent Photo", button: document.getElementById("g-signin-btn"
     userEmail = user.email;
     document.getElementById("auth-gate").style.display = "none";
     document.getElementById("app").style.display        = "block";
-    document.getElementById("header-user-email").textContent = userEmail;
     loadProfile();
   });
 

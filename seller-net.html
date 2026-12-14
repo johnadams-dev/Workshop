@@ -8,20 +8,14 @@
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="auth.js"></script>
+<script src="workshop-header.js?v=2" defer></script>
+<link rel="stylesheet" href="workshop.css?v=2">
 <style>
-  /* Design system shared with market-update.html/contract-calculator.html —
-     navy topbar + gold accent, white cards on a light-gray body. */
   :root {
-    --navy:#1B3A5C; --blue:#2E75B6; --gold:#C9A84C; --gold-lt:#FDF6E3;
-    --red:#C0392B; --green:#1A7A4C;
-    --bg:#F4F6F9; --surface:#FFFFFF; --border:#DDE1E9; --text:#1A1D23; --muted:#6B7280;
+    /* Mapped onto the shared look (workshop.css), 2026-12-13 */
+    --navy: var(--ws-navy); --blue: var(--ws-blue); --gold: var(--ws-gold-dark); --gold-lt: var(--ws-gold-bg); --red: var(--ws-red); --green: var(--ws-green); --bg: var(--ws-bg); --surface: var(--ws-surface); --border: var(--ws-border); --text: var(--ws-text); --muted: var(--ws-muted);
   }
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); }
-  .topbar { background: var(--navy); padding: 0 20px; display: flex; align-items: center; justify-content: space-between; height: 50px; border-bottom: 3px solid var(--gold); }
-  .topbar-logo { color: var(--gold); font-size: 11px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; }
-  .topbar-title { color: #fff; font-size: 15px; font-weight: 600; margin-left: 12px; padding-left: 12px; border-left: 1px solid rgba(255,255,255,.2); }
-  .topbar a { font-size: 12px; color: rgba(255,255,255,.55); text-decoration: none; letter-spacing: .03em; }
   .content { max-width: 960px; margin: 0 auto; padding: 24px 16px 60px; }
   h1 { font-size: 22px; color: var(--navy); margin-bottom: 4px; }
   .lede { font-size: 14px; color: var(--muted); margin-bottom: 20px; }
@@ -36,17 +30,17 @@
   .wide { grid-column: span 2; }
   label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
   input[type=text], input[type=number], input[type=date] {
-    width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; font-family: inherit; background: #fff;
+    width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; font-family: inherit; background: var(--ws-surface);
   }
   input:focus { outline: 2px solid var(--blue); outline-offset: -1px; }
   .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
   .btn { background: var(--navy); color: #fff; border: 0; border-radius: 6px; padding: 9px 16px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; }
   .btn:hover { background: var(--blue); }
-  .btn.secondary { background: #fff; color: var(--navy); border: 1px solid var(--border); }
+  .btn.secondary { background: var(--ws-surface); color: var(--navy); border: 1px solid var(--border); }
   .btn:disabled { opacity: .5; cursor: default; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-  .seg button { background: #fff; border: 0; padding: 8px 14px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; font-family: inherit; }
+  .seg button { background: var(--ws-surface); border: 0; padding: 8px 14px; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; font-family: inherit; }
   .seg button.on { background: var(--navy); color: #fff; }
   .msg { font-size: 13px; margin-top: 10px; }
   .msg.ok { color: var(--green); }
@@ -88,23 +82,14 @@
   @media print {
     @page { size: letter; margin: 0.5in; }
     body { background: #fff; }
-    .topbar, .no-print { display: none !important; }
+    .no-print { display: none !important; }
     .content { padding: 0; max-width: none; }
     .sheet { border: 0; padding: 0; min-width: 0; }
   }
 </style>
 </head>
-<body data-tab="seller">
-<div class="topbar">
-  <div style="display:flex;align-items:center">
-    <span class="topbar-logo">Adams Cameron</span>
-    <span class="topbar-title" id="topTitle">Estimated Seller Net</span>
-  </div>
-  <div style="display:flex;align-items:center;gap:16px">
-    <a href="./feedback.html?tool=seller-net">Feedback</a>
-    <a href="./index.html">&#8592; Tools</a>
-  </div>
-</div>
+<body class="ws" data-tab="seller">
+<header id="ws-header" data-title="Estimated Seller Net" data-feedback="seller-net"></header>
 
 <div class="content">
   <div class="no-print">
@@ -552,7 +537,8 @@ function setTab(t) {
   tab = t;
   document.body.dataset.tab = t;
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  $('topTitle').textContent = TITLES[t];
+  $('ws-header').dataset.title = TITLES[t];
+  if (window.WorkshopHeader) WorkshopHeader.refresh();
   document.title = `${TITLES[t]} | John Adams Real Estate Tools`;
   history.replaceState(null, '', t === 'buyer' ? '#buyer' : location.pathname + location.search);
   render();

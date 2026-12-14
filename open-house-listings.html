@@ -8,6 +8,8 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="auth.js"></script>
+<script src="workshop-header.js?v=2" defer></script>
+<link rel="stylesheet" href="workshop.css?v=2">
 <style>
 /* Part 1 of the Open House tool: a listing agent marks on a calendar the dates
    each listing is available (or not) to be held open by other agents, or hosts
@@ -15,17 +17,11 @@
    PUT /open-house/availability/:transactionId, POST /open-house/events).
    Spec: server repo, Open House/open-house-plan.md. */
 :root {
-  --navy:#1B3A5C; --blue:#2E75B6; --gold:#C9A84C; --gold-lt:#FDF6E3;
-  --bg:#F4F6F9; --surface:#fff; --border:#DDE1E9;
-  --text:#1A1D23; --muted:#6B7280; --red:#DC2626; --green:#16A34A; --green-lt:#E3F5EC; --blue-lt:#E8F1FA;
-}
+    /* Mapped onto the shared look (workshop.css), 2026-12-13 */
+    --navy: var(--ws-navy); --blue: var(--ws-blue); --gold: var(--ws-gold-dark); --gold-lt: var(--ws-gold-bg); --bg: var(--ws-bg); --surface: var(--ws-surface); --border: var(--ws-border); --text: var(--ws-text); --muted: var(--ws-muted); --red: var(--ws-red); --green: var(--ws-green); --green-lt: var(--ws-green-bg); --blue-lt: var(--ws-blue-bg);
+  }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
-header { background: var(--navy); color: #fff; padding: 14px 16px; }
-.hdr { max-width: 1000px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.hdr h1 { margin: 0; font-size: 1.15rem; font-weight: 700; }
-.hdr nav { display: flex; gap: 16px; font-size: .85rem; }
-.hdr nav a { color: #d6e2ef; text-decoration: none; }
+body { margin: 0; font-size: 15px; line-height: 1.5; }
 main { max-width: 1000px; margin: 0 auto; padding-inline: 16px; padding-block: 20px 48px; }
 .intro { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; margin-bottom: 16px; }
 .intro p { margin: 0 0 6px; }
@@ -34,15 +30,15 @@ main { max-width: 1000px; margin: 0 auto; padding-inline: 16px; padding-block: 2
 .viewas select { padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; font: inherit; max-width: 100%; }
 .listing { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 12px; overflow: hidden; }
 .listing-head { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 14px; padding: 12px 14px; align-items: center; cursor: pointer; }
-.listing-head img, .noimg { width: 96px; height: 72px; object-fit: cover; border-radius: 7px; background: #e5e7eb; display: block; }
+.listing-head img, .noimg { width: 96px; height: 72px; object-fit: cover; border-radius: 7px; background: var(--ws-surface-2); display: block; }
 .addr { font-weight: 700; }
 .meta { color: var(--muted); font-size: .85rem; }
 .summary { font-size: .88rem; margin-top: 4px; }
 .summary .warn { color: var(--red); font-weight: 600; }
 .pill { display: inline-block; font-size: .72rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--blue-lt); color: var(--blue); }
 .pill.green { background: var(--green-lt); color: var(--green); }
-.pill.gold { background: var(--gold-lt); color: #8a6d1d; }
-.pill.red { background: #FDE8E8; color: var(--red); }
+.pill.gold { background: var(--gold-lt); color: var(--ws-gold-dark); }
+.pill.red { background: var(--ws-red-bg); color: var(--red); }
 .btn { border: 1px solid var(--navy); background: var(--surface); color: var(--navy); border-radius: 7px; padding: 7px 12px; font-family: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .btn.primary { background: var(--navy); color: #fff; }
 .btn.gold { background: var(--gold); border-color: var(--gold); color: #fff; }
@@ -57,16 +53,16 @@ main { max-width: 1000px; margin: 0 auto; padding-inline: 16px; padding-block: 2
 .day { min-height: 58px; border: 1px solid var(--border); border-radius: 7px; padding: 4px 5px; font-size: .78rem; background: var(--surface); cursor: pointer; text-align: left; font-family: inherit; color: inherit; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
 .day .n { font-weight: 700; font-size: .85rem; }
 .day .t { font-size: .68rem; line-height: 1.2; overflow-wrap: anywhere; }
-.day.past, .day.blank { background: transparent; border-color: transparent; color: #c0c4cc; cursor: default; }
-.day.available { background: var(--green-lt); border-color: #9fd8b5; }
-.day.unavailable { background: #f1f2f4; color: var(--muted); }
+.day.past, .day.blank { background: transparent; border-color: transparent; color: var(--ws-dim); cursor: default; }
+.day.available { background: var(--green-lt); border-color: color-mix(in srgb, var(--ws-green) 40%, white); }
+.day.unavailable { background: var(--ws-surface-2); color: var(--muted); }
 .day.unavailable .n { text-decoration: line-through; }
-.day.reserved { background: var(--blue-lt); border-color: #a9c8e8; }
-.day.own { background: var(--gold-lt); border-color: #e6cf8f; }
+.day.reserved { background: var(--blue-lt); border-color: color-mix(in srgb, var(--ws-blue) 40%, white); }
+.day.own { background: var(--gold-lt); border-color: color-mix(in srgb, var(--ws-gold) 60%, white); }
 .day.sel { outline: 3px solid var(--navy); outline-offset: -2px; }
 .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: .75rem; color: var(--muted); margin-top: 8px; }
 .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; border: 1px solid var(--border); }
-.legend .l-av::before { background: var(--green-lt); } .legend .l-un::before { background: #f1f2f4; }
+.legend .l-av::before { background: var(--green-lt); } .legend .l-un::before { background: var(--ws-surface-2); }
 .legend .l-re::before { background: var(--blue-lt); } .legend .l-own::before { background: var(--gold-lt); }
 .side h3 { margin: 0 0 6px; font-size: .95rem; }
 .side .hint { color: var(--muted); font-size: .82rem; margin: 0 0 10px; }
@@ -99,16 +95,9 @@ textarea { width: 100%; min-height: 70px; padding: 8px 10px; border: 1px solid v
 }
 </style>
 </head>
-<body>
-<header>
-  <div class="hdr">
-    <h1>Open House Listing Manager</h1>
-    <nav>
-      <a href="./hold-open-house.html">Hold an Open House</a>
-      <a href="./feedback.html?tool=open-house-listings">Feedback</a>
-      <a href="./index.html">← Tools</a>
-    </nav>
-  </div>
+<body class="ws">
+<header id="ws-header" data-title="Open House Listing Manager" data-feedback="open-house-listings">
+  <a class="ws-btn sm ws-fold" href="./hold-open-house.html">Hold an Open House</a>
 </header>
 
 <div id="gate" hidden>
