@@ -4,61 +4,57 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Agent Recognition Quiz</title>
+    <script src="workshop-header.js?v=2" defer></script>
+    <link rel="stylesheet" href="workshop.css?v=2">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
 
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            padding: 20px;
-        }
+        body { padding: 0 0 24px; }
+        button { font-family: inherit; }
 
         .container {
-            background: white;
+            background: var(--ws-surface);
             border-radius: 20px;
-            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            border: 1px solid var(--ws-border); box-shadow: var(--ws-shadow);
+            margin: 24px auto;
             max-width: 900px;
-            width: 100%;
+            width: calc(100% - 32px);
             padding: 40px;
         }
 
         .screen { display: none; }
         .screen.active { display: block; }
 
-        h1 { color: #333; margin-bottom: 10px; text-align: center; font-size: 2.5em; }
-        .subtitle { text-align: center; color: #666; margin-bottom: 30px; font-size: 1.1em; }
+        h1 { color: var(--ws-text); margin-bottom: 10px; text-align: center; font-size: 2.5em; }
+        .subtitle { text-align: center; color: var(--ws-muted); margin-bottom: 30px; font-size: 1.1em; }
 
         /* ── Loading ── */
         .loading-content { text-align: center; padding: 20px 0; }
         .spinner {
             width: 56px; height: 56px;
-            border: 5px solid #e8e8f0;
-            border-top-color: #667eea;
+            border: 5px solid var(--ws-border);
+            border-top-color: var(--ws-navy);
             border-radius: 50%;
             animation: spin 0.9s linear infinite;
             margin: 30px auto;
         }
         @keyframes spin { to { transform: rotate(360deg); } }
-        .loading-status { color: #888; font-size: 0.95em; margin-top: 12px; min-height: 1.4em; }
+        .loading-status { color: var(--ws-dim); font-size: 0.95em; margin-top: 12px; min-height: 1.4em; }
         .progress-bar-wrap {
-            background: #eee; border-radius: 8px;
+            background: var(--ws-border); border-radius: 8px;
             height: 8px; margin: 16px auto; max-width: 320px; overflow: hidden;
             display: none;
         }
         .progress-bar {
             height: 100%; width: 0%;
-            background: linear-gradient(90deg, #667eea, #764ba2);
+            background: linear-gradient(90deg, var(--ws-navy), var(--ws-navy-dark));
             border-radius: 8px;
             transition: width 0.2s ease;
         }
         .error-box {
-            background: #fff3f3; border: 1px solid #f5c6cb;
+            background: var(--ws-red-bg); border: 1px solid color-mix(in srgb, var(--ws-red) 35%, white);
             border-radius: 10px; padding: 20px; margin-top: 20px;
-            color: #721c24; display: none;
+            color: var(--ws-red); display: none;
         }
         .error-box h3 { margin-bottom: 8px; }
         .retry-btn { display: inline-block; width: auto !important; padding: 10px 24px !important; margin-top: 14px; }
@@ -66,82 +62,82 @@
         /* ── Login ── */
         .roster-badge {
             display: inline-block;
-            background: #eef0ff; color: #667eea;
+            background: var(--ws-navy-bg); color: var(--ws-navy);
             border-radius: 20px; padding: 4px 14px;
             font-size: 0.88em; font-weight: 600;
             margin-bottom: 24px;
         }
         .input-group { margin-bottom: 20px; }
-        label { display: block; margin-bottom: 8px; color: #555; font-weight: 500; }
+        label { display: block; margin-bottom: 8px; color: var(--ws-muted); font-weight: 500; }
         input[type="text"] {
             width: 100%; padding: 12px 16px;
-            border: 2px solid #ddd; border-radius: 8px;
+            border: 2px solid var(--ws-border); border-radius: 8px;
             font-size: 16px; transition: border-color 0.3s;
         }
-        input[type="text"]:focus { outline: none; border-color: #667eea; }
+        input[type="text"]:focus { outline: none; border-color: var(--ws-navy); }
 
         /* ── Buttons ── */
         button {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(135deg, var(--ws-navy) 0%, var(--ws-navy-dark) 100%);
             color: white; border: none;
             padding: 14px 32px; border-radius: 8px;
             font-size: 16px; font-weight: 600;
             cursor: pointer; width: 100%;
             transition: transform 0.2s, box-shadow 0.2s;
         }
-        button:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(102,126,234,0.4); }
+        button:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(27,58,92,0.4); }
         button:active { transform: translateY(0); }
 
         /* ── Quiz ── */
         .progress {
             display: flex; justify-content: space-between; align-items: center;
             margin-bottom: 30px; padding: 15px;
-            background: #f8f9fa; border-radius: 10px;
+            background: var(--ws-surface-2, #F0F3F6); border-radius: 10px;
         }
-        .progress-text { color: #555; font-weight: 500; }
-        .score { color: #667eea; font-weight: 700; font-size: 1.2em; }
+        .progress-text { color: var(--ws-muted); font-weight: 500; }
+        .score { color: var(--ws-navy); font-weight: 700; font-size: 1.2em; }
         .question { margin-bottom: 30px; text-align: center; }
-        .question h2 { color: #333; margin-bottom: 30px; font-size: 1.8em; }
+        .question h2 { color: var(--ws-text); margin-bottom: 30px; font-size: 1.8em; }
         .photo-display { display: flex; justify-content: center; margin-bottom: 40px; }
         .agent-photo {
             width: 100%; max-width: 400px; height: 400px;
             object-fit: cover; border-radius: 12px;
             box-shadow: 0 8px 24px rgba(0,0,0,0.15);
-            border: 4px solid #ddd;
+            border: 4px solid var(--ws-border);
         }
         .answer-options {
             display: grid; grid-template-columns: repeat(2, 1fr);
             gap: 15px; max-width: 600px; margin: 0 auto;
         }
         .answer-button {
-            background: white; color: #333;
-            border: 2px solid #ddd;
+            background: var(--ws-surface); color: var(--ws-text);
+            border: 2px solid var(--ws-border);
             padding: 18px 24px; border-radius: 8px;
             font-size: 16px; font-weight: 600;
             cursor: pointer; transition: all 0.3s; width: 100%;
         }
         .answer-button:hover:not(.disabled) {
-            border-color: #667eea; background: #f8f9ff;
+            border-color: var(--ws-navy); background: var(--ws-surface-2, #F0F3F6);
             transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(102,126,234,0.2);
+            box-shadow: 0 4px 12px rgba(27,58,92,0.2);
         }
-        .answer-button.correct  { background: #d4edda; border-color: #28a745; color: #155724; }
-        .answer-button.incorrect { background: #f8d7da; border-color: #dc3545; color: #721c24; }
+        .answer-button.correct  { background: var(--ws-green-bg); border-color: var(--ws-green); color: var(--ws-green); }
+        .answer-button.incorrect { background: var(--ws-red-bg); border-color: var(--ws-red); color: var(--ws-red); }
         .answer-button.disabled  { cursor: not-allowed; opacity: 0.6; }
         .feedback {
             text-align: center; padding: 15px; border-radius: 8px;
             margin: 20px 0; font-weight: 600; display: none;
         }
-        .feedback.correct   { background: #d4edda; color: #155724; display: block; }
-        .feedback.incorrect { background: #f8d7da; color: #721c24; display: block; }
+        .feedback.correct   { background: var(--ws-green-bg); color: var(--ws-green); display: block; }
+        .feedback.incorrect { background: var(--ws-red-bg); color: var(--ws-red); display: block; }
         .next-button { display: none; margin-top: 20px; max-width: 300px; margin-left: auto; margin-right: auto; }
         .next-button.show { display: block; }
 
         /* ── Results ── */
         .results { text-align: center; }
-        .results h2 { color: #333; margin-bottom: 20px; font-size: 2em; }
-        .final-score { font-size: 4em; color: #667eea; font-weight: 700; margin: 30px 0; }
-        .results-message { color: #555; font-size: 1.3em; margin-bottom: 30px; }
+        .results h2 { color: var(--ws-text); margin-bottom: 20px; font-size: 2em; }
+        .final-score { font-size: 4em; color: var(--ws-navy); font-weight: 700; margin: 30px 0; }
+        .results-message { color: var(--ws-muted); font-size: 1.3em; margin-bottom: 30px; }
 
         @media (max-width: 768px) {
             .container { padding: 20px; }
@@ -151,9 +147,9 @@
         }
     </style>
 </head>
-<body>
+<body class="ws">
+<header id="ws-header" data-title="Agent Recognition Quiz" data-feedback="agent-quiz"></header>
 <div class="container">
-    <div style="padding:10px 16px 4px;text-align:right"><a href="./feedback.html?tool=agent-quiz" style="font-size:13px;color:#666;text-decoration:none;margin-right:12px">Feedback</a><a href="./index.html" style="font-size:13px;color:#666;text-decoration:none">← Tools</a></div>
 
     <!-- Loading -->
     <div class="screen active" id="loadingScreen">

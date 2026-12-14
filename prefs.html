@@ -4,11 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Notification Preferences — Adams Cameron & Co.</title>
+  <script src="workshop-header.js?v=2" defer></script>
+  <link rel="stylesheet" href="workshop.css?v=2">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #f5f4f2;
+      background: var(--ws-bg);
       min-height: 100vh;
       display: flex;
       flex-direction: column;
@@ -16,21 +17,13 @@
       padding: 0 16px 48px;
     }
 
-    /* Header */
-    .header {
-      width: 100%;
-      background: linear-gradient(135deg, #0f2942 0%, #1a3d5c 100%);
-      padding: 20px 24px;
-      text-align: center;
-      margin-bottom: 32px;
-    }
-    .header-brand { color: #c8a96e; font-size: 11px; letter-spacing: 3px; text-transform: uppercase; margin-bottom: 4px; }
-    .header-title { color: white; font-size: 20px; font-weight: 700; font-family: Georgia, serif; }
-    .header-sub   { color: #8ab4cc; font-size: 13px; margin-top: 4px; }
+    /* Header (workshop-header.js) spans the page; the cards stay centred */
+    body.ws > #ws-header { align-self: stretch; margin: 0 -16px 24px; }
+    .page-sub { color: var(--ws-muted); font-size: 13px; margin-bottom: 20px; text-align: center; }
 
     /* Card */
     .card {
-      background: white;
+      background: var(--ws-surface);
       border-radius: 12px;
       box-shadow: 0 2px 12px rgba(0,0,0,0.08);
       padding: 28px;
@@ -41,19 +34,18 @@
     .card-title {
       font-size: 15px;
       font-weight: 700;
-      color: #0f2942;
-      font-family: Georgia, serif;
+      color: var(--ws-navy);
       margin-bottom: 16px;
       padding-bottom: 12px;
-      border-bottom: 1px solid #e2e8f0;
+      border-bottom: 1px solid var(--ws-border);
     }
 
     /* Agent info */
-    .agent-name  { font-size: 22px; font-weight: 700; color: #0f2942; font-family: Georgia, serif; }
+    .agent-name  { font-size: 22px; font-weight: 700; color: var(--ws-navy); }
     .agent-badge {
       display: inline-flex; align-items: center; gap: 6px;
-      background: #eff6ff; color: #1d4ed8;
-      border: 1px solid #bfdbfe; border-radius: 20px;
+      background: var(--ws-blue-bg); color: var(--ws-blue);
+      border: 1px solid color-mix(in srgb, var(--ws-blue) 30%, white); border-radius: 20px;
       padding: 4px 12px; font-size: 12px; font-weight: 600;
       margin: 4px 4px 0 0;
     }
@@ -62,31 +54,31 @@
     .field { margin-bottom: 18px; }
     .field label {
       display: block; font-size: 12px; font-weight: 600;
-      color: #374151; margin-bottom: 5px;
+      color: var(--ws-text); margin-bottom: 5px;
     }
     .field input[type="email"],
     .field input[type="tel"],
     .field select {
       width: 100%; padding: 9px 12px;
-      border: 1px solid #d1d5db; border-radius: 7px;
-      font-size: 14px; color: #111;
+      border: 1px solid var(--ws-border); border-radius: 7px;
+      font-size: 14px; color: var(--ws-text);
       transition: border-color 0.15s;
       appearance: auto;
     }
     .field input:focus, .field select:focus {
-      outline: none; border-color: #0f2942;
-      box-shadow: 0 0 0 3px rgba(15,41,66,0.1);
+      outline: none; border-color: var(--ws-navy);
+      box-shadow: 0 0 0 3px rgba(27,58,92,0.1);
     }
-    .field-hint { font-size: 11px; color: #6b7280; margin-top: 4px; }
+    .field-hint { font-size: 11px; color: var(--ws-muted); margin-top: 4px; }
 
     /* Toggle */
     .toggle-row {
       display: flex; align-items: center; justify-content: space-between;
-      padding: 14px 0; border-bottom: 1px solid #f1f5f9;
+      padding: 14px 0; border-bottom: 1px solid var(--ws-border-soft);
     }
     .toggle-row:last-child { border-bottom: none; }
-    .toggle-label { font-size: 14px; font-weight: 600; color: #1f2937; }
-    .toggle-sub   { font-size: 12px; color: #6b7280; margin-top: 2px; }
+    .toggle-label { font-size: 14px; font-weight: 600; color: var(--ws-text); }
+    .toggle-sub   { font-size: 12px; color: var(--ws-muted); margin-top: 2px; }
     .toggle {
       position: relative; width: 44px; height: 24px;
       flex-shrink: 0; cursor: pointer;
@@ -94,14 +86,14 @@
     .toggle input { opacity: 0; width: 0; height: 0; }
     .toggle-track {
       position: absolute; inset: 0;
-      background: #d1d5db; border-radius: 12px;
+      background: var(--ws-border); border-radius: 12px;
       transition: background 0.2s;
     }
-    .toggle input:checked ~ .toggle-track { background: #16a34a; }
+    .toggle input:checked ~ .toggle-track { background: var(--ws-green); }
     .toggle-thumb {
       position: absolute; top: 3px; left: 3px;
       width: 18px; height: 18px;
-      background: white; border-radius: 50%;
+      background: var(--ws-surface); border-radius: 50%;
       box-shadow: 0 1px 3px rgba(0,0,0,0.2);
       transition: transform 0.2s;
     }
@@ -109,23 +101,23 @@
 
     /* Opt-out note */
     .optout-note {
-      background: #fefce8; border: 1px solid #fde68a;
+      background: var(--ws-gold-bg); border: 1px solid color-mix(in srgb, var(--ws-gold) 50%, white);
       border-radius: 8px; padding: 12px 14px;
-      font-size: 12px; color: #92400e; line-height: 1.6;
+      font-size: 12px; color: var(--ws-amber); line-height: 1.6;
       margin-top: 4px;
     }
 
     /* Button */
     .btn-save {
       width: 100%; padding: 13px;
-      background: #c8a96e; color: #0f2942;
+      background: var(--ws-gold); color: var(--ws-navy);
       border: none; border-radius: 8px;
       font-size: 15px; font-weight: 700;
-      font-family: Georgia, serif; cursor: pointer;
+      cursor: pointer;
       transition: background 0.15s;
     }
-    .btn-save:hover { background: #b8966a; }
-    .btn-save:disabled { background: #d1d5db; color: #9ca3af; cursor: default; }
+    .btn-save:hover { background: var(--ws-gold-dark); }
+    .btn-save:disabled { background: var(--ws-border); color: var(--ws-dim); cursor: default; }
 
     /* States */
     .state-loading, .state-error, .state-success {
@@ -133,30 +125,27 @@
       max-width: 540px; width: 100%;
     }
     .state-icon  { font-size: 48px; margin-bottom: 16px; }
-    .state-title { font-size: 20px; font-weight: 700; color: #0f2942; font-family: Georgia, serif; margin-bottom: 8px; }
-    .state-body  { font-size: 14px; color: #6b7280; line-height: 1.6; }
+    .state-title { font-size: 20px; font-weight: 700; color: var(--ws-navy); margin-bottom: 8px; }
+    .state-body  { font-size: 14px; color: var(--ws-muted); line-height: 1.6; }
     .save-result {
-      background: #f0fdf4; border: 1px solid #86efac;
+      background: var(--ws-green-bg); border: 1px solid color-mix(in srgb, var(--ws-green) 35%, white);
       border-radius: 8px; padding: 14px;
-      color: #15803d; font-size: 14px; font-weight: 600;
+      color: var(--ws-green); font-size: 14px; font-weight: 600;
       text-align: center; margin-bottom: 12px; display: none;
     }
     .save-error {
-      background: #fef2f2; border: 1px solid #fca5a5;
+      background: var(--ws-red-bg); border: 1px solid color-mix(in srgb, var(--ws-red) 40%, white);
       border-radius: 8px; padding: 14px;
-      color: #b91c1c; font-size: 14px;
+      color: var(--ws-red); font-size: 14px;
       text-align: center; margin-bottom: 12px; display: none;
     }
   </style>
 <script src="app-back.js" defer></script>
 </head>
-<body>
+<body class="ws">
+<header id="ws-header" data-title="Notification Preferences" data-feedback="mls-magic"></header>
 
-  <div class="header">
-    <div class="header-brand">Adams Cameron &amp; Co. Realtors</div>
-    <div class="header-title">Notification Preferences</div>
-    <div class="header-sub">Manage how you receive MLS listing gap alerts</div>
-  </div>
+  <p class="page-sub">Manage how you receive MLS listing gap alerts</p>
 
   <!-- Loading state -->
   <div class="state-loading" id="stateLoading">
@@ -184,7 +173,7 @@
     <!-- Active gaps -->
     <div class="card" id="gapsCard" style="display:none;">
       <div class="card-title">⚠️ Your Active Listing Gaps</div>
-      <p style="font-size:13px;color:#64748b;margin:0 0 16px;line-height:1.6;">
+      <p style="font-size:13px;color:var(--ws-muted);margin:0 0 16px;line-height:1.6;">
         These listings appear in one MLS system but not the other. If you're not going to
         enter one in the other MLS (for example, a Tampa listing doesn't belong in Daytona),
         stop alerts for it: you won't be emailed about it again, and your office coordinator
@@ -195,7 +184,7 @@
 
     <div class="card" id="mismatchCard" style="display:none;">
       <div class="card-title">⚡ Your Price Mismatches</div>
-      <p style="font-size:13px;color:#64748b;margin:0 0 16px;line-height:1.6;">
+      <p style="font-size:13px;color:var(--ws-muted);margin:0 0 16px;line-height:1.6;">
         These listings have different prices in Stellar and Daytona. If they're meant to differ
         (for example, a commercial listing priced per SF per month in one MLS and per year in
         the other), stop alerts for it: you won't be emailed about it again, and your office
@@ -244,7 +233,7 @@
 
       <!-- Phone -->
       <div class="field">
-        <label for="notifyPhone">Mobile number for text alerts <span style="color:#9ca3af; font-weight:400;">(optional)</span></label>
+        <label for="notifyPhone">Mobile number for text alerts <span style="color:var(--ws-dim); font-weight:400;">(optional)</span></label>
         <input type="tel" id="notifyPhone" placeholder="(386) 555-0100" />
         <div class="field-hint">US numbers only. Standard message rates apply. Leave blank to receive email only.</div>
       </div>
@@ -267,7 +256,7 @@
   <div class="state-success" id="stateSaved" style="display:none;">
     <div class="state-icon">✅</div>
     <div class="state-title">Preferences Saved</div>
-    <div class="state-body">Your notification settings have been updated. You can close this page or <a href="#" onclick="showMain(); return false;" style="color:#0f2942; font-weight:600;">make more changes</a>.</div>
+    <div class="state-body">Your notification settings have been updated. You can close this page or <a href="#" onclick="showMain(); return false;" style="color:var(--ws-navy); font-weight:600;">make more changes</a>.</div>
   </div>
 
   <script>
@@ -329,7 +318,7 @@
           if (i > 0) gaps.unshift(...gaps.splice(i, 1));
           if (i < 0) {
             document.getElementById('gapsCard').style.display = 'block';
-            document.getElementById('gapsList').innerHTML = `<div style="padding:12px;border:1px solid #86efac;border-radius:8px;margin-bottom:10px;background:#f0fdf4;color:#15803d;font-size:13px;font-weight:600;">✓ Alerts for listing ${esc(stopListing)} are already off, or it's no longer missing from the other MLS.</div>`;
+            document.getElementById('gapsList').innerHTML = `<div style="padding:12px;border:1px solid color-mix(in srgb, var(--ws-green) 35%, white);border-radius:8px;margin-bottom:10px;background:var(--ws-green-bg);color:var(--ws-green);font-size:13px;font-weight:600;">✓ Alerts for listing ${esc(stopListing)} are already off, or it's no longer missing from the other MLS.</div>`;
           }
         }
         if (gaps.length === 0) return;
@@ -337,14 +326,14 @@
         const MLS = { 1: 'Stellar MLS', 2: 'Daytona DBAR' };
         document.getElementById('gapsCard').style.display = 'block';
         document.getElementById('gapsList').innerHTML += gaps.map(g => `
-          <div id="gap-${g.id}" style="padding:12px;border:${g.listing_id === stopListing ? '2px solid #dc2626' : '1px solid #fca5a5'};border-radius:8px;margin-bottom:10px;background:#fef2f2;">
+          <div id="gap-${g.id}" style="padding:12px;border:${g.listing_id === stopListing ? '2px solid var(--ws-red)' : '1px solid color-mix(in srgb, var(--ws-red) 40%, white)'};border-radius:8px;margin-bottom:10px;background:var(--ws-red-bg);">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
               <div>
-                <div style="font-weight:600;font-size:14px;color:#1e293b;">${esc(g.address || g.listing_id)}</div>
-                <div style="font-size:12px;color:#dc2626;margin-top:2px;">Missing from ${MLS[g.missing_mls_id] || 'Unknown'}</div>
+                <div style="font-weight:600;font-size:14px;color:var(--ws-text);">${esc(g.address || g.listing_id)}</div>
+                <div style="font-size:12px;color:var(--ws-red);margin-top:2px;">Missing from ${MLS[g.missing_mls_id] || 'Unknown'}</div>
               </div>
               <button onclick="suppressGap(${esc(JSON.stringify(g.listing_id))}, ${g.id})"
-                style="background:${g.listing_id === stopListing ? '#dc2626' : 'none'};border:1px solid #fca5a5;color:${g.listing_id === stopListing ? '#fff' : '#dc2626'};border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;white-space:nowrap;flex-shrink:0;">
+                style="background:${g.listing_id === stopListing ? 'var(--ws-red)' : 'none'};border:1px solid color-mix(in srgb, var(--ws-red) 40%, white);color:${g.listing_id === stopListing ? '#fff' : 'var(--ws-red)'};border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;white-space:nowrap;flex-shrink:0;">
                 Stop alerts for this listing
               </button>
             </div>
@@ -366,7 +355,7 @@
           if (i > 0) list.unshift(...list.splice(i, 1));
           if (i < 0) {
             card.style.display = 'block';
-            el.innerHTML = `<div style="padding:12px;border:1px solid #86efac;border-radius:8px;margin-bottom:10px;background:#f0fdf4;color:#15803d;font-size:13px;font-weight:600;">✓ Alerts for that listing's price are already off, or the prices match now.</div>`;
+            el.innerHTML = `<div style="padding:12px;border:1px solid color-mix(in srgb, var(--ws-green) 35%, white);border-radius:8px;margin-bottom:10px;background:var(--ws-green-bg);color:var(--ws-green);font-size:13px;font-weight:600;">✓ Alerts for that listing's price are already off, or the prices match now.</div>`;
           }
         }
         if (!list.length) return;
@@ -375,14 +364,14 @@
         el.innerHTML += list.map(m => {
           const mine = m.id === stopPrice;
           return `
-          <div id="mm-${m.id}" style="padding:12px;border:${mine ? '2px solid #d97706' : '1px solid #fde68a'};border-radius:8px;margin-bottom:10px;background:#fefce8;">
+          <div id="mm-${m.id}" style="padding:12px;border:${mine ? '2px solid var(--ws-amber)' : '1px solid color-mix(in srgb, var(--ws-gold) 50%, white)'};border-radius:8px;margin-bottom:10px;background:var(--ws-gold-bg);">
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;">
               <div>
-                <div style="font-weight:600;font-size:14px;color:#1e293b;">${esc(m.address || m.stellar_listing_id)}</div>
-                <div style="font-size:12px;color:#92400e;margin-top:2px;">Stellar ${money(m.stellar_price)} · Daytona DBAR ${money(m.dbar_price)}</div>
+                <div style="font-weight:600;font-size:14px;color:var(--ws-text);">${esc(m.address || m.stellar_listing_id)}</div>
+                <div style="font-size:12px;color:var(--ws-amber);margin-top:2px;">Stellar ${money(m.stellar_price)} · Daytona DBAR ${money(m.dbar_price)}</div>
               </div>
               <button onclick="suppressMismatch(${m.id})"
-                style="background:${mine ? '#d97706' : 'none'};border:1px solid #fbbf24;color:${mine ? '#fff' : '#92400e'};border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;white-space:nowrap;flex-shrink:0;">
+                style="background:${mine ? 'var(--ws-amber)' : 'none'};border:1px solid var(--ws-gold);color:${mine ? '#fff' : 'var(--ws-amber)'};border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;white-space:nowrap;flex-shrink:0;">
                 Stop alerts for this listing
               </button>
             </div>
@@ -409,7 +398,7 @@
         if (el) {
           el.style.background = '#f0fdf4';
           el.style.borderColor = '#86efac';
-          el.innerHTML = `<div style="color:#15803d;font-size:13px;font-weight:600;">✓ Alerts stopped for this listing — your coordinator has been notified.</div>`;
+          el.innerHTML = `<div style="color:var(--ws-green);font-size:13px;font-weight:600;">✓ Alerts stopped for this listing — your coordinator has been notified.</div>`;
         }
       } catch (e) {
         alert('Error: ' + e.message);
@@ -434,7 +423,7 @@
         if (el) {
           el.style.background = '#f0fdf4';
           el.style.borderColor = '#86efac';
-          el.innerHTML = `<div style="color:#15803d;font-size:13px;font-weight:600;">✓ Alerts stopped for this listing — your coordinator has been notified.</div>`;
+          el.innerHTML = `<div style="color:var(--ws-green);font-size:13px;font-weight:600;">✓ Alerts stopped for this listing — your coordinator has been notified.</div>`;
         }
       } catch(e) {
         alert('Error: ' + e.message);

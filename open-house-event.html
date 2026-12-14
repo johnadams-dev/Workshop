@@ -8,6 +8,8 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="auth.js"></script>
+<script src="workshop-header.js?v=2" defer></script>
+<link rel="stylesheet" href="workshop.css?v=2">
 <style>
 /* One open house: the host's dated plan (tasks with checklists and how-to
    links), MLS/DeltaNet entry checks, reminder events on the host's own Google
@@ -15,22 +17,16 @@
    generated drafts and the wrap-up. The listing agent sees it read-only, plus
    their own two entry tasks and Cancel. Backed by open-house-routes.js. */
 :root {
-  --navy:#1B3A5C; --blue:#2E75B6; --gold:#C9A84C; --gold-lt:#FDF6E3;
-  --bg:#F4F6F9; --surface:#fff; --border:#DDE1E9;
-  --text:#1A1D23; --muted:#6B7280; --red:#DC2626; --green:#16A34A; --green-lt:#E3F5EC; --blue-lt:#E8F1FA;
-}
+    /* Mapped onto the shared look (workshop.css), 2026-12-13 */
+    --navy: var(--ws-navy); --blue: var(--ws-blue); --gold: var(--ws-gold-dark); --gold-lt: var(--ws-gold-bg); --bg: var(--ws-bg); --surface: var(--ws-surface); --border: var(--ws-border); --text: var(--ws-text); --muted: var(--ws-muted); --red: var(--ws-red); --green: var(--ws-green); --green-lt: var(--ws-green-bg); --blue-lt: var(--ws-blue-bg);
+  }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
-header { background: var(--navy); color: #fff; padding: 14px 16px; }
-.hdr { max-width: 900px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.hdr h1 { margin: 0; font-size: 1.15rem; font-weight: 700; }
-.hdr nav { display: flex; gap: 16px; font-size: .85rem; flex-wrap: wrap; }
-.hdr nav a { color: #d6e2ef; text-decoration: none; }
+body { margin: 0;   font-size:15px;line-height:1.5; }
 main { max-width: 900px; margin: 0 auto; padding-inline: 16px; padding-block: 20px 48px; }
 .box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; margin-bottom: 14px; }
 .box h2 { margin: 0 0 10px; font-size: 1.05rem; }
 .top { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; }
-.top img, .noimg { width: 180px; height: 130px; object-fit: cover; border-radius: 8px; background: #e5e7eb; display: block; }
+.top img, .noimg { width: 180px; height: 130px; object-fit: cover; border-radius: 8px; background: var(--ws-border); display: block; }
 .addr { font-size: 1.15rem; font-weight: 700; }
 .when { font-size: 1rem; margin: 2px 0 6px; }
 .meta { color: var(--muted); font-size: .85rem; }
@@ -39,10 +35,10 @@ main { max-width: 900px; margin: 0 auto; padding-inline: 16px; padding-block: 20
 .person b { display: block; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .notes { font-size: .88rem; background: var(--gold-lt); border-radius: 6px; padding: 8px 10px; margin-top: 10px; }
 .banner { border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; font-size: .92rem; }
-.banner.warn { background: #FFF7ED; border: 1px solid #FDBA74; color: #7c2d12; }
-.banner.info { background: var(--blue-lt); border: 1px solid #a9c8e8; }
-.banner.ok { background: var(--green-lt); border: 1px solid #9fd8b5; }
-.banner.gray { background: #eef0f3; border: 1px solid var(--border); }
+.banner.warn { background: var(--ws-amber-bg); border: 1px solid color-mix(in srgb, var(--ws-amber) 40%, white); color: var(--ws-amber); }
+.banner.info { background: var(--blue-lt); border: 1px solid color-mix(in srgb, var(--ws-blue) 35%, white); }
+.banner.ok { background: var(--green-lt); border: 1px solid color-mix(in srgb, var(--ws-green) 35%, white); }
+.banner.gray { background: var(--ws-surface-2, #F0F3F6); border: 1px solid var(--border); }
 .banner .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .btn { border: 1px solid var(--navy); background: var(--surface); color: var(--navy); border-radius: 7px; padding: 7px 12px; font-family: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; }
 .btn.primary { background: var(--navy); color: #fff; }
@@ -55,20 +51,20 @@ main { max-width: 900px; margin: 0 auto; padding-inline: 16px; padding-block: 20
 .checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
 .check { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: .88rem; }
 .check .st { font-weight: 700; }
-.st.ok { color: var(--green); } .st.wait { color: #9a3412; }
+.st.ok { color: var(--green); } .st.wait { color: var(--ws-amber); }
 .task { border-top: 1px solid var(--border); padding: 12px 0; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; }
 .task:first-of-type { border-top: none; }
 .dot { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border); display: grid; place-items: center; font-size: .8rem; font-weight: 700; margin-top: 2px; }
 .task.done .dot { background: var(--green); border-color: var(--green); color: #fff; }
-.task.skipped .dot { background: #eef0f3; color: var(--muted); }
+.task.skipped .dot { background: var(--ws-surface-2, #F0F3F6); color: var(--muted); }
 .task.cancelled { opacity: .55; }
 .task-title { font-weight: 700; }
 .task.done .task-title, .task.skipped .task-title { color: var(--muted); }
 .due { font-size: .82rem; color: var(--muted); }
 .due.overdue { color: var(--red); font-weight: 600; }
 .tag { display: inline-block; font-size: .7rem; font-weight: 700; padding: 0 7px; border-radius: 999px; background: var(--blue-lt); color: var(--blue); margin-left: 4px; vertical-align: 1px; }
-.tag.catch { background: #FFEDD5; color: #9a3412; }
-.tag.la { background: var(--gold-lt); color: #8a6d1d; }
+.tag.catch { background: var(--ws-amber-bg); color: var(--ws-amber); }
+.tag.la { background: var(--gold-lt); color: var(--ws-gold-dark); }
 .desc { font-size: .88rem; margin: 4px 0; }
 .cl { list-style: none; margin: 6px 0; padding: 0; font-size: .88rem; }
 .cl li { padding: 2px 0; }
@@ -98,18 +94,8 @@ legend { font-size: .85rem; font-weight: 600; padding: 0 4px; }
 @media print { header, .no-print { display: none !important; } }
 </style>
 </head>
-<body>
-<header>
-  <div class="hdr">
-    <h1>Open House Plan</h1>
-    <nav>
-      <a href="./hold-open-house.html?tab=mine">My open houses</a>
-      <a href="./feedback.html?tool=hold-open-house">Feedback</a>
-      <a href="./index.html">← Tools</a>
-    </nav>
-  </div>
-</header>
-
+<body class="ws">
+<header id="ws-header" data-title="Open House Plan" data-feedback="hold-open-house" data-parent-href="./hold-open-house.html?tab=mine" data-parent-label="My open houses"></header>
 <div id="gate" hidden>
   <p>Sign in with your Adams Cameron Google account.</p>
   <div id="g-signin-btn" style="display:flex;justify-content:center"></div>
