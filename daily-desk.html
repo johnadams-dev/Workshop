@@ -2372,6 +2372,28 @@ tbody tr.clickable { cursor: pointer; }
 </div>
 
 <!-- ═══ ROW ACTION MODAL — Change/Expired/Withdrawn/Close ═══ -->
+<div class="modal-overlay" id="agentMessageModal">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-title" id="agentMsgTitle">Email the Agent</div>
+      <button class="modal-close" onclick="closeAgentMessage()" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="font-size:13px; margin-bottom:10px;"><strong>To:</strong> <span id="agentMsgTo"></span></div>
+      <label for="agentMsgSubject" style="font-size:12px; color:var(--text-muted);">Subject</label>
+      <input type="text" id="agentMsgSubject" style="width:100%; box-sizing:border-box; padding:8px 10px; margin:4px 0 10px; border:1px solid var(--ink-border); border-radius:var(--r); font-size:13px;">
+      <label for="agentMsgText" style="font-size:12px; color:var(--text-muted);">Message</label>
+      <textarea id="agentMsgText" rows="16" style="width:100%; box-sizing:border-box; padding:10px; margin-top:4px; border:1px solid var(--ink-border); border-radius:var(--r); font-size:13px; line-height:1.45; resize:vertical;"></textarea>
+      <div id="agentMsgNote" role="status" style="font-size:12px; color:var(--text-muted); margin-top:8px;"></div>
+      <div class="btn-row" style="margin-top:14px; flex-wrap:wrap;">
+        <button class="btn btn-ghost btn-sm" id="agentMsgClose" onclick="closeAgentMessage()">Not now</button>
+        <button class="btn btn-ghost btn-sm" id="agentMsgCopy" onclick="copyAgentMessage()">Copy message</button>
+        <button class="btn btn-primary btn-sm" id="agentMsgDraft" onclick="saveAgentDraft()">Save to my Gmail drafts</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="actionModal">
   <div class="modal">
     <div class="modal-head">
@@ -3533,9 +3555,60 @@ async function nlSaveListing() {
     closeNewModal();
     await renderAll();
     if (txn?.id) window.open(`./form-listing-contract.html?id=${txn.id}`, '_blank');
+    if (txn?.id) openAgentMessage(txn.id, true);
   } catch (e) {
     alert('Failed to save listing: ' + e.message);
   }
+}
+
+/* ── "Your listing has been processed" note to the agent (2026-12-15). Offered when a
+   listing is saved, and any time from Actions → Email the Agent. It is never sent from
+   here: it's saved as a draft in the coordinator's own Gmail, or copied. ── */
+let _agentMsgId = null;
+async function openAgentMessage(id, justSaved = false) {
+  _agentMsgId = null;
+  const $m = x => document.getElementById(x);
+  try {
+    const m = await GET(`/daily-desk/transactions/${id}/agent-message`);
+    if (justSaved && !m.to.length) return;   // no agent of ours on it: nobody to write to
+    const emails = m.to.filter(a => a.email);
+    _agentMsgId = id;
+    $m('agentMsgTitle').textContent = justSaved ? 'Listing saved. Let the agent know?' : 'Email the Agent';
+    $m('agentMsgTo').textContent = m.to.length ? m.to.map(a => a.email ? `${a.name} <${a.email}>` : `${a.name} (no email on file)`).join(', ') : 'No agent on this listing';
+    $m('agentMsgSubject').value = m.subject;
+    $m('agentMsgText').value = m.text;
+    $m('agentMsgNote').textContent = 'Nothing is sent until you send it from Gmail.';
+    $m('agentMsgDraft').disabled = !emails.length;
+    $m('agentMsgDraft').textContent = 'Save to my Gmail drafts';
+    $m('agentMsgCopy').textContent = 'Copy message';
+    $m('agentMsgClose').textContent = 'Not now';
+    $m('agentMessageModal').classList.add('open');
+  } catch (e) {
+    if (justSaved) cvToast('⚠', "Listing saved, but the agent email couldn't be prepared. Try Actions → Email the Agent.");
+    else alert("Couldn't prepare the email: " + e.message);
+  }
+}
+function closeAgentMessage() { document.getElementById('agentMessageModal').classList.remove('open'); }
+async function saveAgentDraft() {
+  const btn = document.getElementById('agentMsgDraft'), note = document.getElementById('agentMsgNote'), id = _agentMsgId;
+  btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    await POST(`/daily-desk/transactions/${id}/agent-message/draft`, { subject: document.getElementById('agentMsgSubject').value, text: document.getElementById('agentMsgText').value });
+    if (id !== _agentMsgId) return;
+    btn.textContent = 'Saved ✓';
+    note.innerHTML = 'Saved in your Gmail drafts. <a href="https://mail.google.com/mail/#drafts" target="_blank" rel="noopener">Open your drafts</a> to send it.';
+    document.getElementById('agentMsgClose').textContent = 'Done';
+  } catch (e) {
+    if (id !== _agentMsgId) return;
+    btn.disabled = false; btn.textContent = 'Save to my Gmail drafts';
+    note.textContent = e.message;
+  }
+}
+async function copyAgentMessage() {
+  const text = document.getElementById('agentMsgText');
+  try { await navigator.clipboard.writeText(text.value); }
+  catch { text.select(); document.execCommand('copy'); }
+  document.getElementById('agentMsgCopy').textContent = 'Copied ✓';
 }
 
 /* ═══ REFERRAL TRACKING ═══ */
@@ -4098,10 +4171,12 @@ function _renderReferralReport({ summary, records, received }, summaryEl, output
 // optional form fields (rendered in the confirm step), and checklist items added on confirm.
 const LISTING_ACTIONS = {
   coming_soon: [
+    { key: 'email_agent',            icon: '✉', title: 'Email the Agent',        desc: 'Let the agent know the listing is processed, with links to market it.' },
     { key: 'caravan',          icon: '🚗', title: 'Add to Caravan',  desc: 'Add this listing to the active caravan queue.' },
     { key: 'manage_referrals', icon: '↪',  title: 'Referrals',       desc: 'Add or update referral fees for this transaction.' },
   ],
   active: [
+    { key: 'email_agent',            icon: '✉', title: 'Email the Agent',        desc: 'Let the agent know the listing is processed, with links to market it.' },
     { key: 'caravan',                icon: '🚗', title: 'Add to Caravan',         desc: 'Add this listing to the active caravan queue.' },
     { key: 'change',                 icon: '✎',  title: 'Change',                 desc: 'Price change, extension, or other update.' },
     { key: 'under_contract',         icon: '🤝', title: 'Under Contract',         desc: 'A buyer has been found for this listing.' },
@@ -4377,6 +4452,12 @@ async function amChooseAction(key) {
     window.open(`./${PRINT_FORMS[key]}?id=${amState.id}`, '_blank');
     closeActionModal();
     return;
+  }
+
+  if (key === 'email_agent') {
+    const id = amState.id;
+    closeActionModal();
+    return openAgentMessage(id);
   }
 
   if (key === 'correct_field') {
