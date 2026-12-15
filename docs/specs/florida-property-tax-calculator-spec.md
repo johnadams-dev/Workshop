@@ -4,21 +4,24 @@ Dec 14, 2026 · @John Adams
 
 ## Purpose and audiences
 
-The calculator gives a buyer a realistic first-year Florida property tax estimate for a specific home and a specific buyer, starting from the parcel's current just value rather than the list or sale price. It walks the buyer through residency, portability and every exemption they may qualify for, then shows the math line by line.
+Florida property tax is as much about the owner as the property. Exemptions change the bill dramatically, and they depend only on who owns and lives in the home (residency, a prior Florida homestead, age, income, military service, disability, marital status), never on the house itself. This tool explains the whole system, including where it trips people up, then helps each owner find what they may qualify for, see what each exemption is worth, keep a running total, and get the exact form to file with the county property appraiser.
 
 | Audience | What they need | Where they use it |
 | --- | --- | --- |
-| Buyers and homeowners | "What will I actually pay on this house?" | adamscameron.com listing pages, the public app |
+| Buyers and homeowners | "What will I actually pay on this house?" | adamscameron.com, the public app |
 | Adams, Cameron & Co. agents | A fast, defensible estimate to share with a client | Workshop tool, Workshop app |
 | Partner brokerages | A white-label version for their own sites, in exchange for referrals | Future phase: embeddable widget with their branding |
 
-One calculation service runs behind all three front ends, so the numbers always match. It covers all 67 Florida counties from the start, because the state publishes every county's tax roll in one format.
+One service runs behind every front end, so the numbers always match. The data layer loads all 67 counties; the launch covers Volusia and Flagler, and other counties follow once tested.
 
-Two releases:
+**What it does:**
 
-1. **By February 1, 2027:** the listing-page estimate required by s. 689.261, F.S., plus a "Get your personal estimate" link.
-2. **After that:** the full personal estimate described in this spec, for Adams, Cameron & Co. buyers and agents.
-3. **Future phase (not scheduled):** the white-label version for partner brokerages. It needs testing against other counties' rolls and a fuller research program to confirm which municipalities and taxing districts apply each local option.
+1. **Explains the system:** just value vs. assessed vs. taxable value, Save Our Homes, portability, Amendment 3, school vs. non-school levies, and why the seller's tax bill does not carry over.
+2. **Finds your exemptions:** a plain-language questionnaire about each owner, with a running total of every exemption and its dollar effect as answers come in.
+3. **Estimates the impact:** your likely taxes on the home you are interested in, with every step shown.
+4. **Gives you the forms:** the exact property appraiser forms and supporting documents for each exemption you may qualify for, and the March 1 filing deadline.
+
+**What it is not:** the estimate required on listings from February 1, 2027 (s. 689.261, F.S.). That estimate must use the list price and is handled on adamscameron.com by the website vendor's link to the property appraiser's estimator. This tool sits beside it as an education and exemption tool. The partner brokerage version remains an unscheduled future phase.
 
 ## Data sources
 
@@ -29,7 +32,7 @@ The Florida Department of Revenue's statewide tax roll files are the source of t
 | [DOR assessment rolls](https://floridarevenue.com/property/Pages/DataPortal_RequestAssessmentRollGISData.aspx): NAL (real property) | Just value, assessed value (school and non-school), taxable value, exemption codes, owner, parcel ID, use code | Preliminary July 1, final after certification (October onward) | Load about 30 of the 100+ columns. Field layout in the yearly [NAL/SDF/NAP user's guide](https://floridarevenue.com/property/dataportal/Documents/PTO%20Data%20Portal/User%20Guides/2026%20Users%20guide%20and%20quick%20reference/2026_NAL_SDF_NAP_Users_Guide.pdf). |
 | DOR assessment rolls: SDF (sales) | Sale date, price, qualified/unqualified flag by parcel | Same as NAL | Drives the just value trend model. |
 | DOR GIS parcel shapefiles | Parcel shapes for "neighboring homes" lookups | Yearly, published after April 1 | Optional in release 1. |
-| [DOR tax estimator data](https://floridarevenue.com/property/Pages/TaxEstimator.aspx) | Millage by taxing authority, countywide average millage, county appraiser estimator links | Yearly from December 15 | Required basis for the February 2027 listing estimate. |
+| [DOR tax estimator data](https://floridarevenue.com/property/Pages/TaxEstimator.aspx) | Millage by taxing authority, countywide average millage, county appraiser estimator links | Yearly from December 15 | Millage for the tax estimate; also what the February 2027 listing estimates use. |
 | [DOR NAL exemption codes](https://floridarevenue.com/property/Documents/2026NALexempt.pdf) | Code, statute, amount and which taxes each exemption reduces | Yearly | Seeds the exemption rules table. |
 | Flex MLS | Listing price, remarks (renovation keywords), MLS photos, prior sales | Live | Flags homes likely to be reassessed upward. |
 | County property appraiser sites | Current-year working values, building permits | On demand | Spot checks and test data; not a bulk source. |
@@ -133,6 +136,25 @@ Each row becomes a record in the rules table, keyed by the DOR exemption code an
 - Income limits (senior exemptions, 196.101) change every year; read them from the DOR yearly figure, never hard-code them.
 - Exemptions follow the owner, not the house: the seller's exemptions never carry over to the buyer's estimate.
 
+**Forms to file** (from the [DOR property tax forms list](https://floridarevenue.com/property/Pages/Forms.aspx); file with the county property appraiser by March 1 of the first tax year):
+
+| Situation | Form | Supporting documents |
+| --- | --- | --- |
+| Homestead, plus widow/widower, blind, disability, veteran and first responder exemptions | DR-501, Original application for homestead and related exemptions | Proof of residency (Florida driver's license, vehicle registration, voter registration), deed, Social Security numbers |
+| Portability (moving from a prior Florida homestead) | DR-501T, Transfer of homestead assessment difference, filed with DR-501 | Prior home's address or parcel ID |
+| Portability with shared prior ownership | DR-501TS, Designation of ownership shares of an abandoned homestead | Agreement of the prior co-owners |
+| Prior homestead in another county | DR-501RVSH, Certificate for transfer of homestead assessment difference (issued by the prior county) | — |
+| Totally and permanently disabled | DR-416, Physician's certification | Two Florida physicians' certifications, or VA or SSA letter where allowed |
+| Blind | DR-416B, Optometrist's certification | Florida optometrist's certification, or VA or SSA letter |
+| Income-tested exemptions (quadriplegic and similar, 196.101) | DR-501A, Statement of gross income | Prior-year income documents |
+| Senior 65+ low-income (local option) | DR-501SC, Household income sworn statement | Prior-year household income documents |
+| Combat-disabled veteran 65+ discount | DR-501DV | VA rating letter, proof of combat-related disability |
+| Deployed military | DR-501M (year-specific, e.g. DR-501M26) | Deployment orders |
+| Parent or grandparent living quarters | DR-501PGP | Proof of age (62+), construction cost |
+| Veteran 10%+ rating; surviving spouse; first responder | DR-501, with the VA letter, death certificate or employer certification | Varies by exemption |
+
+The tool links each form to the owner's county property appraiser's version (many counties accept them online) and never files anything on the user's behalf.
+
 ## Step 3: Calculation order
 
 The estimate runs in a fixed order and keeps school and non-school values separate from the assessed value onward, because the expanded homestead exemption and the non-homestead cap do not touch school taxes.
@@ -160,7 +182,7 @@ The estimate runs in a fixed order and keeps school and non-school values separa
 
 Every result shows the number, the range around it, and each step that produced it, with the source and as-of date of every input.
 
-**Show the work, in every case.** No number appears without a "How we got this" link that opens its trail. This applies equally to the state-required estimate, the personal estimate, the starting value and every exemption. Each value records its provenance in a fixed shape:
+**Show the work, in every case.** No number appears without a "How we got this" link that opens its trail. This applies equally to the tax estimate, the starting value, every exemption and the running total. Each value records its provenance in a fixed shape:
 
 | Field | Example |
 | --- | --- |
@@ -176,27 +198,22 @@ Every result shows the number, the range around it, and each step that produced 
 - **Your answers** are labeled as such ("You told us you were a Florida resident on Dec 31, 2026"), with the rule each answer unlocks.
 - **Calculations** print the formula with real numbers, e.g. "$541,951 − min($100,000 benefit, $500,000) = $441,951 assessed value".
 - **Model estimates** (the area trend factor, the just value range) show the method, the comparison group, its size and its as-of date, e.g. "Median change for 412 single-family homes in 32174, 2025 to 2026 roll: −2.2%".
-- **The state-required estimate** shows the list price, each taxing authority's millage from the DOR table, and the DOR formula.
+- **Each exemption shows its statute, the answer that qualified the owner, the amount removed from school and non-school taxable value, its yearly dollar effect and its form**.
 - **A downloadable worksheet** (PDF and CSV) carries the full trail, so an agent, buyer or lender can check every line.
 - **Every calculation is logged** with its inputs and the rules-table version, so any past estimate can be reproduced exactly.
 
 **Screens:**
 
-1. **Address:** search by address or parcel ID; shows the home, its current just value and the seller's exemptions (labeled "These do not transfer to you").
-2. **Starting value:** the default from Step 1, the trend used, any renovation flag, and an override field.
-3. **Questions:** Gates 0–3, one per screen, with the running dollar effect.
-4. **Result:** first-year estimate, a 5-year projection chart, and a line-by-line table (JV → AV → exemptions → taxable value, school and non-school → each authority's tax).
-5. **Next steps:** the forms to file (DR-501 homestead and additional exemptions, DR-501T portability) and the March 1 filing deadline, with a link to the county property appraiser.
-6. **Share:** a branded PDF or link an agent can send to a client (Adams, Cameron & Co. or the partner brokerage's branding).
+1. **Learn:** a short guided explainer: why two buyers pay different taxes on the same house, just vs. assessed vs. taxable value, Save Our Homes, portability, Amendment 3, school vs. non-school levies, and the common traps (the seller's bill does not transfer, exemptions must be applied for, the March 1 deadline, the three-year portability window).
+2. **Address:** search by address or parcel ID; shows the home, its current just value and the seller's exemptions (labeled "These belong to the seller and do not transfer to you").
+3. **Starting value:** the default from Step 1, the trend used, any renovation flag, and an override field.
+4. **Questions:** Gates 0–3, one per screen, for each owner who will live in the home.
+5. **Running total (always visible):** a side panel listing every exemption found so far, the amount it removes from school and non-school taxable value, its yearly dollar effect, its form, and the total. Items marked "Not sure" show their possible value separately.
+6. **Result:** first-year estimate, a 5-year projection, and the line-by-line worksheet (Show the work).
+7. **Your filing packet:** one checklist per owner with each form (linked, pre-filled where the form allows), the supporting documents to gather, where to file (the county property appraiser, online or in person) and the March 1 deadline.
+8. **Share:** a branded PDF or link an agent can send to a client.
 
-**Listing-page mode (required February 1, 2027, s. 689.261, F.S.):**
-
-- **Required estimate:** based on the listing price, as the statute requires (taxes that would be due if the buyer were taxed on the listing price at current millage rates). Use the address-specific method: the parcel's own taxing authorities from the DOR millage table and the DOR formula ([DOR tax estimator data](https://floridarevenue.com/property/Pages/TaxEstimator.aspx)). The countywide-average method or a link to the property appraiser's estimator are the only other permitted options.
-- **Required disclaimer**, on the same page: millage rates may vary within a county, and the estimate does not include non-ad valorem assessments, exemptions, discounts or other tax benefits, including transfer of the homestead assessment difference.
-- **Seller's taxes:** current and prior years' taxes appear only as historical tax information, and never in printed listing materials (flyers, feature sheets) from February 1, 2027. Update agent marketing templates to match.
-- **Personal estimate, shown beside it and never in place of it:** a separately labeled, opt-in panel ("Your estimated taxes, based on you and this home") that opens the full calculator. It uses its own method (current just value, the buyer's residency, portability and exemptions) and its own disclaimer: an estimate, not a guarantee; final values are set by the property appraiser.
-- **Liability:** the statute's protection (no cause of action for an inaccurate estimate) is written around the required estimate and may not cover the personal estimate, so it carries its own disclaimer and "estimate, not a guarantee" wording.
-- **Legal review before launch:** the statute names only two estimating methods and does not address an additional estimate on the same page. Confirm the side-by-side layout with counsel or the Florida Realtors legal hotline.
+**Relationship to the February 1, 2027 listing rule (s. 689.261, F.S.):** this tool does not produce the required listing estimate, which must be based on the list price. On listing pages it appears only as a separate, opt-in link ("Your taxes depend on you as much as the home. See what you may qualify for →"), never in place of the required estimate or its disclaimer. Its own disclaimer: an estimate, not a guarantee; the property appraiser decides eligibility and values. Confirm the listing-page placement with counsel or the Florida Realtors legal hotline.
 
 **White-label widget (future phase):** one script tag, partner logo and colours, partner's referral contact on the share PDF, usage counted per partner. Not built until the calculator is tested in partners' counties and their municipalities' local options are researched.
 
