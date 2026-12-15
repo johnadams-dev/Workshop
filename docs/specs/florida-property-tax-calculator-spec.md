@@ -160,6 +160,26 @@ The estimate runs in a fixed order and keeps school and non-school values separa
 
 Every result shows the number, the range around it, and each step that produced it, with the source and as-of date of every input.
 
+**Show the work, in every case.** No number appears without a "How we got this" link that opens its trail. This applies equally to the state-required estimate, the personal estimate, the starting value and every exemption. Each value records its provenance in a fixed shape:
+
+| Field | Example |
+| --- | --- |
+| Value | $384,741 |
+| What it is | 2026 just value, 1212 Draycott St |
+| Source | Volusia County Property Appraiser, certified 2026 roll (DOR NAL file) |
+| As of | Roll certified October 2026; loaded Dec 14, 2026 |
+| Kind | Public record · Your answer · Calculated · Model estimate |
+| How it was derived | The formula with its inputs filled in, each input linked to its own trail |
+| Statute or rule | e.g. s. 193.155(8), F.S. for portability |
+
+- **Public records** link to the source page or file and show the roll year and date loaded.
+- **Your answers** are labeled as such ("You told us you were a Florida resident on Dec 31, 2026"), with the rule each answer unlocks.
+- **Calculations** print the formula with real numbers, e.g. "$541,951 − min($100,000 benefit, $500,000) = $441,951 assessed value".
+- **Model estimates** (the area trend factor, the just value range) show the method, the comparison group, its size and its as-of date, e.g. "Median change for 412 single-family homes in 32174, 2025 to 2026 roll: −2.2%".
+- **The state-required estimate** shows the list price, each taxing authority's millage from the DOR table, and the DOR formula.
+- **A downloadable worksheet** (PDF and CSV) carries the full trail, so an agent, buyer or lender can check every line.
+- **Every calculation is logged** with its inputs and the rules-table version, so any past estimate can be reproduced exactly.
+
 **Screens:**
 
 1. **Address:** search by address or parcel ID; shows the home, its current just value and the seller's exemptions (labeled "These do not transfer to you").
@@ -171,10 +191,12 @@ Every result shows the number, the range around it, and each step that produced 
 
 **Listing-page mode (required February 1, 2027, s. 689.261, F.S.):**
 
-- Show the estimate using the DOR formula with the parcel's own taxing authorities and the listing price ([DOR tax estimator data](https://floridarevenue.com/property/Pages/TaxEstimator.aspx)).
-- Show the required disclaimer on the same page: millage rates may vary within a county, and the estimate does not include non-ad valorem assessments, exemptions, discounts or other tax benefits, including transfer of the homestead assessment difference.
-- Show the seller's current taxes only as historical tax information.
-- Beside it: "Based on this home's current assessment and your situation, get a personal estimate →" opening the full calculator.
+- **Required estimate:** based on the listing price, as the statute requires (taxes that would be due if the buyer were taxed on the listing price at current millage rates). Use the address-specific method: the parcel's own taxing authorities from the DOR millage table and the DOR formula ([DOR tax estimator data](https://floridarevenue.com/property/Pages/TaxEstimator.aspx)). The countywide-average method or a link to the property appraiser's estimator are the only other permitted options.
+- **Required disclaimer**, on the same page: millage rates may vary within a county, and the estimate does not include non-ad valorem assessments, exemptions, discounts or other tax benefits, including transfer of the homestead assessment difference.
+- **Seller's taxes:** current and prior years' taxes appear only as historical tax information, and never in printed listing materials (flyers, feature sheets) from February 1, 2027. Update agent marketing templates to match.
+- **Personal estimate, shown beside it and never in place of it:** a separately labeled, opt-in panel ("Your estimated taxes, based on you and this home") that opens the full calculator. It uses its own method (current just value, the buyer's residency, portability and exemptions) and its own disclaimer: an estimate, not a guarantee; final values are set by the property appraiser.
+- **Liability:** the statute's protection (no cause of action for an inaccurate estimate) is written around the required estimate and may not cover the personal estimate, so it carries its own disclaimer and "estimate, not a guarantee" wording.
+- **Legal review before launch:** the statute names only two estimating methods and does not address an additional estimate on the same page. Confirm the side-by-side layout with counsel or the Florida Realtors legal hotline.
 
 **White-label widget (future phase):** one script tag, partner logo and colours, partner's referral contact on the share PDF, usage counted per partner. Not built until the calculator is tested in partners' counties and their municipalities' local options are researched.
 
