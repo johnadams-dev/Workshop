@@ -71,8 +71,10 @@ th.sortable:hover{color:var(--text)}
 .bar-row{display:grid;grid-template-columns:150px 1fr 90px;gap:10px;align-items:center;font-size:13px}
 .bar-row .name{color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bar-row .tot{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
-.bar-row .lostdot{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-size:11px;color:#E24B4A;cursor:pointer;white-space:nowrap}
-.bar-row .lostdot i{width:9px;height:9px;border-radius:50%;background:#E24B4A;display:inline-block}
+/* Missing signs: the Lockbox Manager's red circle with the count, at the end of the bar */
+.bar-wrap{display:flex;align-items:center;gap:6px;padding-right:36px;min-width:0}
+.bar-wrap .bar{flex:none}
+.bar-row .lostdot{flex:none;min-width:22px;height:22px;padding:0 4px;box-sizing:border-box;border:0;border-radius:11px;background:#E24B4A;color:#fff;font:700 10px/22px var(--ws-mono, 'IBM Plex Mono', monospace);text-align:center;cursor:pointer}
 .legend i.round{border-radius:50%}
 .bar{display:flex;gap:2px;height:18px}
 .seg{height:100%;cursor:pointer;min-width:3px}
@@ -140,13 +142,14 @@ async function load() {
   const out = document.getElementById('out');
   out.innerHTML = '<div class="loading">Loading…</div>';
   // Office coordinators see Signs by office only (the morning email links here; 2026-12-11);
-  // the rest of the reports, and marking signs missing, are for managers and admins.
+  // with marking signs missing and recovering them (2026-12-15); the rest of the reports
+  // is for managers and admins.
   let invErr = null;
   try {
     [DATA, INV.signs] = await Promise.all([
       Auth.api(`/signs/reports?months=${document.getElementById('months').value}&aging_days=${document.getElementById('aging').value}`)
         .catch(e => { if (e.status === 403) return null; throw e; }),
-      Auth.api('/signs/inventory').then(r => r.signs).catch(e => { invErr = e; return null; }),
+      Auth.api(`/signs/inventory?months=${document.getElementById('months').value}`).then(r => { INV.lost = r.lost || []; INV.lostReady = r.lostReady !== false; INV.months = r.months || 12; return r.signs; }).catch(e => { invErr = e; return null; }),
     ]);
   } catch (e) {
     out.innerHTML = `<div class="err">${esc(e.message)}</div>`;
@@ -156,7 +159,7 @@ async function load() {
   document.querySelector('.controls').style.display = MGR ? '' : 'none';
   if (!MGR) {
     if (!INV.signs) { out.innerHTML = `<div class="err">${invErr && invErr.status === 403 ? 'Sign reports are for office staff.' : esc(invErr ? invErr.message : 'Could not load the signs.')}</div>`; return; }
-    out.innerHTML = '<p class="section-sub" style="margin:0 0 12px">The full sign reports are for managers. Here is every sign up now by office.</p><section id="inv-section"></section>';
+    out.innerHTML = '<p class="section-sub" style="margin:0 0 12px">The full sign reports are for managers. Here is every sign up now by office, where you can also mark a sign missing.</p><section id="inv-section"></section>';
     return drawInventory();
   }
   out.innerHTML = render(DATA);
@@ -327,8 +330,8 @@ const GROUPS = [
 ];
 const INV = { signs: null, office: '', group: '', q: '' };
 // Missing signs (marked within the report's months) sit in the same list with a red
-// "Missing" chip and a red dot on their office's bar, as the Lockbox Manager shows Missing boxes.
-const lostRows = () => (DATA && DATA.lost || []).map(r => ({ ...r, group: 'lost', listing_status_label: 'Missing', days_up: null }));
+// "Missing" chip and a red circle with their count at the end of their office's bar, as the Lockbox Manager shows Missing boxes.
+const lostRows = () => (INV.lost || []).map(r => ({ ...r, group: 'lost', listing_status_label: 'Missing', days_up: null }));
 function drawInventory() {
   const el = document.getElementById('inv-section');
   if (!el) return;
@@ -343,15 +346,15 @@ function drawInventory() {
   const present = GROUPS.filter(g => g.key === 'lost' ? lost.length : INV.signs.some(s => s.group === g.key));
   el.innerHTML = `
     <div class="section-title">Signs by office</div>
-    <div class="section-sub">Every sign up now and its listing's status, plus signs marked missing in the last ${DATA ? DATA.params.months : 12} months (red dot). Click a bar, a dot or a legend entry to filter the list below.</div>
-    ${DATA && !DATA.lostReady ? '<div class="err" style="margin-bottom:8px">Marking signs missing needs a database change first (migrations/add_sign_lost.sql).</div>' : ''}
+    <div class="section-sub">Every sign up now and its listing's status, plus signs marked missing in the last ${INV.months || 12} months (number in the red circle). Click a bar, a red circle or a legend entry to filter the list below.</div>
+    ${INV.lostReady === false ? '<div class="err" style="margin-bottom:8px">Marking signs missing needs a database change first (migrations/add_sign_lost.sql).</div>' : ''}
     <div class="panel">
       <div class="legend">${present.map(g => `<span class="${INV.group && INV.group !== g.key ? 'off' : ''}" data-group="${g.key}"><i class="${g.dot ? 'round' : ''}" style="background:${g.color}"></i>${g.key === 'lost' ? 'Missing signs' : g.label}</span>`).join('')}</div>
       <div class="bars">${offices.map(o => `<div class="bar-row">
           <span class="name" title="${esc(o)}">${esc(o)}</span>
-          <div class="bar" style="width:${(by[o].total / max * 100).toFixed(1)}%">${GROUPS.filter(g => !g.dot && by[o][g.key]).map(g =>
-            `<div class="seg" style="flex:${by[o][g.key]};background:${g.color}" data-office="${esc(o)}" data-group="${g.key}" data-tip="${esc(o)} · ${g.label}: ${by[o][g.key]}"></div>`).join('')}</div>
-          <span class="tot">${by[o].total}${by[o].lost ? `<span class="lostdot" data-office="${esc(o)}" title="${by[o].lost} missing"><i></i>${by[o].lost}</span>` : ''}</span></div>`).join('')}</div>
+          <div class="bar-wrap"><div class="bar" style="width:${(by[o].total / max * 100).toFixed(1)}%">${GROUPS.filter(g => !g.dot && by[o][g.key]).map(g =>
+            `<div class="seg" style="flex:${by[o][g.key]};background:${g.color}" data-office="${esc(o)}" data-group="${g.key}" data-tip="${esc(o)} · ${g.label}: ${by[o][g.key]}"></div>`).join('')}</div>${by[o].lost ? `<button type="button" class="lostdot" data-office="${esc(o)}" title="${by[o].lost} missing" aria-label="${by[o].lost} missing at ${esc(o)}">${by[o].lost}</button>` : ''}</div>
+          <span class="tot">${by[o].total}</span></div>`).join('')}</div>
     </div>
     <div id="inv-list"></div>`;
   const tip = document.getElementById('inv-tip');
@@ -410,14 +413,14 @@ function drawInventoryList(offices) {
 }
 
 /* ── Missing signs (2026-12-11; stored as lost_* on sign_placements): instead of asking
-   for a removal, a manager marks a sign missing. It stops counting as up and is listed in
+   for a removal, anyone on the office staff marks a sign missing (office coordinators since 2026-12-15). It stops counting as up and is listed in
    Signs by office with a red "Missing" chip; ✓ Recover takes it back, as with the Lockbox
    Manager's Missing boxes. ── */
 function lostButton(r) {
-  return MGR && r.placement_id ? `<button class="btn btn-sm" onclick="markLost(${r.placement_id}, '${esc(String(r.address || '').replace(/'/g, ''))}')">Mark missing</button>` : '';
+  return r.placement_id ? `<button class="btn btn-sm" onclick="markLost(${r.placement_id}, '${esc(String(r.address || '').replace(/'/g, ''))}')">Mark missing</button>` : '';
 }
 function recoverButton(r) {
-  return !MGR ? '' : `<button class="btn btn-sm" style="color:#1D9E75" onclick="markFound(${r.placement_id}, '${esc(String(r.address || '').replace(/'/g, ''))}')">✓ Recover</button>`;
+  return `<button class="btn btn-sm" style="color:#1D9E75" onclick="markFound(${r.placement_id}, '${esc(String(r.address || '').replace(/'/g, ''))}')">✓ Recover</button>`;
 }
 async function markLost(id, address) {
   const note = prompt(`Mark the sign at ${address || 'this listing'} as missing?
