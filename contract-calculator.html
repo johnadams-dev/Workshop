@@ -493,13 +493,14 @@
             <h2>Important Dates</h2>
             <p class="property-info">Property: <strong id="resultPropertyId"></strong></p>
             <div id="datesList"></div>
-            <!-- Link these dates to a Daily Desk deal, so they show on the
-                 customer's portal (portal.html). Optional. -->
+            <!-- Saving puts the dates on a Daily Desk deal, so it's only for a signed
+                 contract and the deal is always picked by hand. What-ifs are never saved. -->
             <div id="linkTxnBox" style="display:none;margin:18px 0 6px;padding:14px 16px;background:var(--gold-lt);border:1px solid var(--border);border-radius:10px;">
-                <label for="linkTxnSel" style="display:block;font-weight:600;color:var(--navy);margin-bottom:4px;">Link to a transaction <span style="font-weight:400;color:var(--muted);font-size:13px;">— optional; shows these dates on your client's portal</span></label>
+                <label for="linkTxnSel" style="display:block;font-weight:600;color:var(--navy);margin-bottom:4px;">Signed contract? Choose its transaction to save these dates</label>
+                <div style="font-size:13px;color:var(--muted);margin-bottom:8px;">Saved dates show in Agent Hub, the agent email and your client's portal. Just checking a what-if? Leave this alone: nothing is saved, and PDF, Copy and Calendar still work.</div>
                 <input type="text" id="linkTxnSearch" placeholder="Search by address" style="display:none;width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;margin:6px 0;" oninput="linkTxnSearchChanged()">
                 <select id="linkTxnSel" style="width:100%;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);" onchange="linkTxnChosen()">
-                    <option value="">Don't link</option>
+                    <option value="">Choose the transaction…</option>
                 </select>
                 <div id="linkTxnNote" style="font-size:12px;color:var(--muted);margin-top:6px;"></div>
             </div>
@@ -509,7 +510,7 @@
                 <button class="action-btn btn-calendar" onclick="addToGoogleCalendar()">📅 Add to Calendar</button>
                 <button class="action-btn" id="shareBtn"
                         style="background:var(--navy);color:#fff;border:none;"
-                        onclick="saveAndShare()">🔗 Save &amp; Share</button>
+                        onclick="saveAndShare()">🔗 Save to transaction</button>
             </div>
             <div id="shareBox" style="display:none;margin-top:16px;padding:16px;background:#EAF1F8;border:1px solid var(--navy);border-radius:10px;">
                 <p style="margin:0 0 10px;font-size:14px;font-weight:600;color:var(--navy);">Shareable link — send this to your client, cooperating agent, or buyer:</p>
@@ -1047,8 +1048,9 @@ Return numbers for all "days" fields. All dates must be YYYY-MM-DD format.`;
         const closing   = document.getElementById('closingDate').value;
         const isCash    = document.getElementById('cashRadio').checked;
         calculatedDates = [];
+        document.getElementById('linkTxnSel').value = '';   // every new calculation starts with no transaction
         document.getElementById('shareBox').style.display = 'none';
-        document.getElementById('shareBtn').textContent = '🔗 Save & Share';
+        document.getElementById('shareBtn').textContent = '🔗 Save to transaction';
         let data;
         try {
             const r = await fetch(`${PROXY_BASE}/contract-dates/calculate`, {
@@ -1116,7 +1118,8 @@ Return numbers for all "days" fields. All dates must be YYYY-MM-DD format.`;
     // Customer Portal shows them (GET /contract-dates/linkable-transactions).
     // Agents see their own deals (team leaders: their team's); staff see the
     // agent picked in the Form Simplicity section, or search by address.
-    // A deal matching the MLS# or street address is picked automatically.
+    // A deal matching the MLS# or street address is listed first but never picked:
+    // that put what-ifs on real deals (John Adams, 2026-12-16).
     let linkTxns = [];
     let linkIsStaff = false;
     let linkSearchTimer = null;
@@ -1149,18 +1152,15 @@ Return numbers for all "days" fields. All dates must be YYYY-MM-DD format.`;
         const statusLabel = { under_contract: 'Under contract', active_listing: 'Active', coming_soon: 'Coming soon' };
         const sel = document.getElementById('linkTxnSel');
         const keep = sel.value;
-        sel.innerHTML = '<option value="">Don\'t link</option>' + linkTxns.map(t =>
+        const mls = document.getElementById('mlsId').value.trim();
+        const street = streetKey(document.getElementById('propertyId').value);
+        const match = linkTxns.find(t => mls && t.mls_id === mls) || linkTxns.find(t => street && streetKey(t.property_address) === street);
+        if (match) linkTxns = [match, ...linkTxns.filter(t => t !== match)];
+        sel.innerHTML = '<option value="">Choose the transaction…</option>' + linkTxns.map(t =>
             `<option value="${t.id}">${escapeAttr(t.property_address)}${t.city ? ', ' + escapeAttr(t.city) : ''} — ${statusLabel[t.status] || t.status}${t.mls_id ? ' · MLS# ' + escapeAttr(t.mls_id) : ''}</option>`).join('');
-        // Keep a previous choice, else pick the deal matching the MLS# or street address.
-        if (keep && linkTxns.some(t => t.id === keep)) sel.value = keep;
-        else {
-            const mls = document.getElementById('mlsId').value.trim();
-            const street = streetKey(document.getElementById('propertyId').value);
-            const match = linkTxns.find(t => mls && t.mls_id === mls) || linkTxns.find(t => street && streetKey(t.property_address) === street);
-            if (match) sel.value = match.id;
-        }
+        if (keep && linkTxns.some(t => t.id === keep)) sel.value = keep;   // a search keeps the choice
         document.getElementById('linkTxnNote').textContent = linkTxns.length
-            ? (sel.value ? 'Matched to this deal automatically — change it if that\'s wrong.' : '')
+            ? (match && !sel.value ? 'The first one listed looks like this property.' : '')
             : (linkIsStaff ? 'Pick an agent in the Form Simplicity section, or search by address.' : 'No open deals found for you in Daily Desk.');
         linkTxnChosen(false);
     }
@@ -1175,7 +1175,7 @@ Return numbers for all "days" fields. All dates must be YYYY-MM-DD format.`;
     // so the shared page links to the listing too.
     function linkTxnChosen(fromUser = true) {
         const t = linkTxns.find(x => x.id === document.getElementById('linkTxnSel').value);
-        if (fromUser) document.getElementById('linkTxnNote').textContent = t ? 'These dates will show on this deal\'s customer portal.' : '';
+        if (fromUser) document.getElementById('linkTxnNote').textContent = t ? 'Saving replaces any dates already on this transaction.' : '';
         if (t && t.mls_id && !document.getElementById('mlsId').value.trim()) document.getElementById('mlsId').value = t.mls_id;
     }
 
@@ -1436,7 +1436,7 @@ Return numbers for all "days" fields. All dates must be YYYY-MM-DD format.`;
         accessToken ? createCalendarEvents(selected) : tokenClient.requestAccessToken();
     }
 
-    // ── Save & Share ─────────────────────────────────────────────────────────
+    // ── Save to transaction ─────────────────────────────────────────────────────────
     const LABEL_TO_FIELD = {
         'Effective Date':                   'effective_date',
         'Initial Deposit Due':              'initial_deposit_due',
@@ -1462,6 +1462,11 @@ Return numbers for all "days" fields. All dates must be YYYY-MM-DD format.`;
 
     async function saveAndShare() {
         if (!calculatedDates.length) { showNotification('Calculate dates first.', 'error'); return; }
+        await authChecked;
+        if (!Auth.user) { showNotification('Sign in to save dates to a transaction.', 'error'); return; }
+        const deal = linkTxns.find(t => t.id === document.getElementById('linkTxnSel').value);
+        if (!deal) { showNotification('Choose the transaction first. What-ifs aren\'t saved; use PDF or Copy.', 'error'); return; }
+        if (!confirm(`Save these as the signed contract's dates for ${deal.property_address}?\n\nThey replace any dates already on it, and show in Agent Hub and on your client's portal.`)) return;
         const btn = document.getElementById('shareBtn');
         btn.textContent = '⏳ Saving…';
         btn.disabled = true;
@@ -1474,7 +1479,7 @@ Return numbers for all "days" fields. All dates must be YYYY-MM-DD format.`;
 
         const isCash = document.getElementById('cashRadio').checked;
         const body = {
-            transaction_id:          document.getElementById('linkTxnSel')?.value || null,
+            transaction_id:          deal.id,
             property_address:        document.getElementById('propertyId').value.trim() || null,
             mls_id:                  document.getElementById('mlsId').value.trim() || null,
             transaction_type:        isCash ? 'cash' : 'financed',
@@ -1496,7 +1501,6 @@ Return numbers for all "days" fields. All dates must be YYYY-MM-DD format.`;
             insurance_evidence_due:       dates.insurance_evidence_due       || null,
             closing_disclosure_due:       dates.closing_disclosure_due       || null,
             final_walkthrough:            dates.final_walkthrough            || null,
-            created_by_email: Auth.email || null,
         };
 
         try {
@@ -1510,7 +1514,7 @@ Return numbers for all "days" fields. All dates must be YYYY-MM-DD format.`;
             btn.textContent = '✅ Saved';
         } catch (e) {
             showNotification('Could not save: ' + e.message, 'error');
-            btn.textContent = '🔗 Save & Share';
+            btn.textContent = '🔗 Save to transaction';
         } finally {
             btn.disabled = false;
         }
