@@ -444,6 +444,13 @@ function unitFirst(rows, unit) {
   return [...rows].sort((a, b) => (u(b.UnitNumber) === want) - (u(a.UnitNumber) === want));
 }
 
+// " Unit 204" for a listing with a unit number, "" without one. The MLSs send it
+// as "204", "#204" or "Unit 204", and sometimes a placeholder such as "N/A".
+function unitLabel(l) {
+  const unit = String(l?.UnitNumber ?? "").trim().replace(/^(?:(?:unit|apt|apartment|ste|suite|no)\b\.?\s*#?|#)\s*/i, "");
+  return unit && !/^(?:n\/?a|none|0+)$/i.test(unit) ? ` Unit ${unit}` : "";
+}
+
 // ─── Bridge API (Stellar MLS) ─────────────────────────────────────────────
 const bridgeAPI = {
   base(proxyUrl) { return `${Auth.API}/bridge`; },
@@ -1019,7 +1026,7 @@ function SearchImport({ settings, onImport, onOpenSheets, onStart }) {
               transition: "border-color 0.15s",
             }}>
               <div style={{ fontWeight: "700", fontSize: "14px", color: colors.navy }}>
-                {r.StreetNumber} {r.StreetName} {r.StreetSuffix || ""}
+                {r.StreetNumber} {r.StreetName} {r.StreetSuffix || ""}{unitLabel(r)}
               </div>
               <div style={{ fontSize: "12px", color: "#57606A", marginTop: "2px" }}>
                 {r.City}, {r.StateOrProvince} {r.PostalCode} &nbsp;·&nbsp; <StatusPill status={r.StandardStatus} /> &nbsp;·&nbsp;
@@ -1036,7 +1043,7 @@ function SearchImport({ settings, onImport, onOpenSheets, onStart }) {
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "16px" }}>
             <div>
               <div style={{ fontSize: "18px", fontWeight: "700", color: colors.navy, }}>
-                {selected.StreetNumber} {selected.StreetName} {selected.StreetSuffix || ""}
+                {selected.StreetNumber} {selected.StreetName} {selected.StreetSuffix || ""}{unitLabel(selected)}
               </div>
               <div style={{ fontSize: "13px", color: "#57606A", marginTop: "2px" }}>
                 {selected.City}, {selected.StateOrProvince} {selected.PostalCode}
@@ -1473,7 +1480,7 @@ function CrossSystemReport({ settings, onImport, onViewForm }) {
               </div>
               {sortedRows.map((row, i) => {
                 const d = row.data;
-                const addr = `${d.StreetNumber} ${d.StreetName}${d.StreetSuffix ? " " + d.StreetSuffix : ""}${d.UnitNumber ? " Unit " + d.UnitNumber : ""}, ${d.City}`;
+                const addr = `${d.StreetNumber} ${d.StreetName}${d.StreetSuffix ? " " + d.StreetSuffix : ""}${unitLabel(d)}, ${d.City}`;
                 const hasMismatch = row.statusMismatch || row.priceMismatch;
                 return (
                   <div key={row.addrKey || i} style={{
