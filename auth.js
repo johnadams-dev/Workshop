@@ -23,6 +23,9 @@
 // the Google button is drawn — for pages that show their sign-in screen only
 // when it's needed.
 //
+// prompt: false draws the button without Google's One Tap pop-up, for pages
+// the public also opens (our Google sign-in refuses other accounts).
+//
 // `tool` records the visit in the Tool Usage report (ac_activity_log) as
 // part of the session check, so a page on auth.js drops its separate
 // POST /log/visit script tag.
@@ -261,7 +264,7 @@
         });
         // Only reached when there's no session, so One Tap is wanted here
         // (see "Always gate google.accounts.id.prompt()" in CLAUDE.md).
-        google.accounts.id.prompt();
+        if (opts.prompt !== false) google.accounts.id.prompt();
         const button = el(opts.button);
         if (button) {
           google.accounts.id.renderButton(button, {

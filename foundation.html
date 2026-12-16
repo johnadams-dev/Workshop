@@ -79,27 +79,29 @@ tr:last-child td{border-bottom:none}
 .toast.ok{background:var(--green)}
 @keyframes fadeIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:translateY(0)}}
 
-/* ── Sign-in modal ── */
-#signinModal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:1000;display:none;align-items:center;justify-content:center}
-.signin-box{background:var(--surface);border-radius:14px;padding:36px 40px;text-align:center;max-width:360px;width:90%;box-shadow:0 8px 32px rgba(0,0,0,.18)}
-.signin-box h2{font-size:18px;font-weight:700;color:var(--navy);margin-bottom:6px}
-.signin-box p{font-size:13px;color:var(--muted);margin-bottom:22px}
-#g-signin-btn{display:flex;justify-content:center}
+/* ── Signed-out welcome ── */
+/* !important: the greeting has an inline display */
+.so-hide{display:none!important}
+body.signed-out [data-ws-menu]{display:none!important}
+#welcome{display:none;margin-bottom:20px}
+#welcome h1{font-size:24px;font-weight:700;color:var(--navy);margin-bottom:6px}
+#welcome>p{font-size:14px;color:var(--muted);margin-bottom:18px}
+.give-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.give-card{background:var(--surface);border:1px solid var(--border);border-top:3px solid var(--ws-gold);border-radius:10px;padding:20px;display:flex;flex-direction:column}
+.give-card h2{font-size:16px;font-weight:700;color:var(--navy);margin-bottom:6px}
+.give-card p{font-size:13px;line-height:1.6;margin-bottom:16px}
+.give-card .give-act{margin-top:auto}
+.give-card small{display:block;font-size:12px;color:var(--muted);margin-top:8px}
+.give-btn{display:inline-flex;padding:11px 22px;border-radius:6px;background:var(--navy);color:#fff;font-size:15px;font-weight:600;text-decoration:none}
+.give-btn:hover{opacity:.9}
+#g-signin-btn{min-height:44px}
+@media(max-width:600px){.give-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body class="ws">
 <header id="ws-header" data-title="Foundation" data-feedback="foundation">
   <button type="button" id="don-link" class="ws-btn sm ws-fold" onclick="showDonationsModal()" style="display:none">Active Donations</button>
 </header>
-
-<!-- Google Sign-in modal -->
-<div id="signinModal">
-  <div class="signin-box">
-    <h2>Adams Cameron Foundation</h2>
-    <p>Sign in with your Adams Cameron Google account to continue.</p>
-    <div id="g-signin-btn"></div>
-  </div>
-</div>
 
 <!-- Active Donations modal -->
 <div id="don-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:200;align-items:center;justify-content:center">
@@ -117,10 +119,35 @@ tr:last-child td{border-bottom:none}
   <div id="loading-msg" style="text-align:center;padding:60px;color:var(--muted)">Loading&hellip;</div>
   <div id="not-agent-msg" style="display:none;padding:20px;background:var(--surface);border:1px solid var(--border);border-radius:10px;color:var(--muted);font-size:13px;margin-bottom:20px"></div>
 
+  <!-- Signed out: donate on the Foundation's own site, or sign in for ongoing
+       donations (John Adams, 2026-12-16). No office or donor data is loaded. -->
+  <div id="welcome">
+    <h1>Adams Cameron Foundation</h1>
+    <p>Choose how you'd like to give.</p>
+    <div class="give-grid">
+      <div class="give-card">
+        <h2>Make a donation</h2>
+        <p>Anyone can give. Donate online through the Foundation's website.</p>
+        <div class="give-act">
+          <a class="give-btn" href="https://www.adamscameronfoundation.com/donate" target="_blank" rel="noopener">Donate</a>
+          <small>Questions? Call <a href="tel:+13862538044">386-253-8044</a>.</small>
+        </div>
+      </div>
+      <div class="give-card">
+        <h2>Adams Cameron agents: give from every closing</h2>
+        <p>Set up or change your ongoing donation. It comes out of your gross commission, and the company shares the cost.</p>
+        <div class="give-act">
+          <div id="g-signin-btn"></div>
+          <small id="signin-status" role="status"></small>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="main" style="display:none">
 
     <!-- Greeting -->
-    <div style="margin-bottom:24px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap">
+    <div class="signed-in" style="margin-bottom:24px;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap">
       <div>
         <h1 id="greeting" style="font-size:22px;font-weight:700;color:var(--navy);margin-bottom:6px">Welcome</h1>
         <div id="donor-msg" style="font-size:14px;margin-top:4px"></div>
@@ -128,7 +155,7 @@ tr:last-child td{border-bottom:none}
     </div>
 
     <!-- ── Section: Office stats ── -->
-    <div class="card">
+    <div class="card signed-in">
       <div class="card-head">
         <div class="card-head-title">Office Participation</div>
       </div>
@@ -140,7 +167,7 @@ tr:last-child td{border-bottom:none}
     </div>
 
     <!-- ── Section: Donors ── -->
-    <div class="card">
+    <div class="card signed-in">
       <div class="card-head">
         <div class="card-head-title">Thank you so much to our donors!</div>
       </div>
@@ -274,8 +301,7 @@ async function load() {
       const notEl = document.getElementById('not-agent-msg');
       notEl.style.display = 'block';
       notEl.textContent = data.error || 'Unable to load your data.';
-      // Still show sections 1 and 2 via main — just hide agent-sections
-      document.getElementById('agent-sections').style.display = 'none';
+      // Still show the rest of the page; the agent sections stay hidden
       document.getElementById('main').style.display = 'block';
       renderOfficeStats([]);
       return;
@@ -555,14 +581,31 @@ function renderDonations(rows) {
   return html;
 }
 
-// ── Google auth (shared auth.js; the modal shows only when needed) ─────────────
+// ── Sign-in (shared auth.js) ──────────────────────────────────────────────────
+// Signed out, the page shows the two ways to give and About the Foundation.
+function showSignedOut(out) {
+  document.getElementById('welcome').style.display = out ? 'block' : 'none';
+  document.querySelectorAll('.signed-in').forEach(el => { el.classList.toggle('so-hide', out); });
+  document.getElementById('main').style.display = out ? 'block' : 'none';
+  document.getElementById('loading-msg').style.display = out ? 'none' : 'block';
+  const h = document.getElementById('ws-header');
+  for (const k of ['tools', 'feedback']) {
+    if (out) h.dataset[k] = 'off';
+    else if (k === 'feedback') h.dataset.feedback = 'foundation';
+    else delete h.dataset.tools;
+  }
+  document.body.classList.toggle('signed-out', out);
+  if (window.WorkshopHeader) WorkshopHeader.refresh();
+}
 Auth.ready({
   tool: 'Adams Cameron Foundation',
   button: document.getElementById('g-signin-btn'),
-  onSignInNeeded: () => { document.getElementById('signinModal').style.display = 'flex'; },
+  status: document.getElementById('signin-status'),
+  prompt: false,
+  onSignInNeeded: () => showSignedOut(true),
 }).then(user => {
   USER_EMAIL = user.email;
-  document.getElementById('signinModal').style.display = 'none';
+  showSignedOut(false);
   load();
 });
 </script>
