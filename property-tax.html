@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Florida Property Tax &amp; Homestead Calculator | Adams, Cameron &amp; Co., Realtors</title>
+<meta name="description" content="Estimate your property tax on a home in Volusia or Flagler County, Florida: homestead, portability, Amendment 3 and every personal exemption, with the forms to file.">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="stylesheet" href="workshop.css?v=2">
+<style>
+/* Florida property tax & homestead calculator (2026-12-15).
+   Spec: docs/specs/florida-property-tax-calculator-spec.md
+   Public: no sign-in, no cookies needed, and it may sit in a frame on another
+   site, so our name, logo and link are part of this page on every screen and
+   on everything it prints or saves. There is no setting that hides them.
+   The math (PropertyTax, from the server's /property-tax/engine.js) runs here in
+   the browser: what a visitor answers is never sent to us. */
+body.ws { font-size: 16px; min-height: 100vh; display: flex; flex-direction: column; }
+[hidden] { display: none !important; }
+.brand { position: sticky; top: 0; z-index: 50; background: var(--ws-surface); border-bottom: 3px solid var(--ws-gold); }
+.brand-in { max-width: 1120px; margin: 0 auto; padding: 8px 16px; display: flex; align-items: center; gap: 14px; }
+.brand img { height: 52px; width: auto; display: block; }
+.brand-t { flex: 1; min-width: 0; line-height: 1.25; }
+.brand-t b { color: var(--ws-navy); font-size: 1.05rem; }
+.brand-t span { display: block; color: var(--ws-muted); font-size: .84rem; }
+.brand-links { display: flex; gap: 14px; font-size: .88rem; font-weight: 600; white-space: nowrap; }
+main { flex: 1; width: 100%; max-width: 1120px; margin: 0 auto; padding: 20px 16px 40px; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+main.solo { grid-template-columns: minmax(0, 1fr); max-width: 820px; }
+h1 { font-size: 1.7rem; text-wrap: balance; }
+.lead { color: var(--ws-muted); margin: 8px 0 18px; max-width: 62ch; }
+.card { background: var(--ws-surface); border: 1px solid var(--ws-border); border-radius: 12px; padding: 22px; }
+.card + .card { margin-top: 16px; }
+.card h2 { font-size: 1.3rem; text-wrap: balance; }
+.card h3 { margin: 22px 0 8px; font-size: 1.02rem; }
+.why { color: var(--ws-muted); margin: 8px 0 18px; max-width: 62ch; font-size: .95rem; }
+.why b { color: var(--ws-text); }
+.step { font-size: .84rem; color: var(--ws-muted); margin-bottom: 6px; }
+.bar { height: 5px; background: var(--ws-surface-2); border-radius: 5px; overflow: hidden; margin-bottom: 16px; }
+.bar i { display: block; height: 100%; background: var(--ws-gold); }
+label.f { display: block; font-weight: 600; font-size: .92rem; margin: 14px 0 5px; }
+label.f small { font-weight: 400; color: var(--ws-muted); }
+input[type=text], select { width: 100%; max-width: 420px; padding: 11px 12px; font-size: 1rem; border: 1px solid var(--ws-border); border-radius: 8px; background: var(--ws-surface); color: var(--ws-text); }
+input.money { max-width: 200px; }
+.find { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+.find > div:first-child { flex: 1 1 300px; } .find input { max-width: none; }
+.btn { border: 1px solid var(--ws-navy); background: var(--ws-surface); color: var(--ws-navy); border-radius: 8px; padding: 11px 18px; font-size: .98rem; font-weight: 600; cursor: pointer; min-height: 46px; }
+.btn.go { background: var(--ws-navy); color: #fff; }
+.btn:hover { box-shadow: 0 0 0 2px var(--ws-navy-bg); } .btn:disabled { opacity: .5; cursor: default; }
+.link { border: 0; background: none; color: var(--ws-blue); padding: 8px 0; font: inherit; font-size: .93rem; cursor: pointer; text-align: left; }
+.link:hover { text-decoration: underline; }
+.nav { display: flex; justify-content: space-between; gap: 10px; margin-top: 24px; flex-wrap: wrap; }
+.opts { display: grid; gap: 10px; max-width: 520px; }
+.opts.row { display: flex; flex-wrap: wrap; }
+.opt { text-align: left; border: 1.5px solid var(--ws-border); background: var(--ws-surface); border-radius: 10px; padding: 13px 16px; font-size: 1rem; font-weight: 600; color: var(--ws-text); cursor: pointer; min-height: 48px; }
+.opts.row .opt { flex: 1 1 100px; text-align: center; }
+.opt small { display: block; font-weight: 400; color: var(--ws-muted); font-size: .87rem; margin-top: 2px; }
+.opt:hover { border-color: var(--ws-navy); }
+.opt[aria-pressed=true] { border-color: var(--ws-navy); background: var(--ws-navy-bg); box-shadow: inset 0 0 0 1px var(--ws-navy); }
+.person { border-top: 1px solid var(--ws-border-soft); padding-top: 16px; margin-top: 18px; }
+.person:first-of-type { border: 0; padding: 0; margin: 0; }
+.person > strong { display: block; margin-bottom: 8px; color: var(--ws-navy); }
+.sub { margin: 14px 0 0; padding: 4px 0 4px 16px; border-left: 3px solid var(--ws-gold); }
+.sub p.q { font-weight: 600; margin: 12px 0 8px; }
+.sub p.q small { display: block; font-weight: 400; color: var(--ws-muted); }
+.note { background: var(--ws-gold-bg); border-radius: 8px; padding: 11px 14px; font-size: .92rem; margin: 14px 0 0; }
+.err { color: var(--ws-red); font-size: .93rem; margin-top: 10px; }
+.homes { display: grid; gap: 8px; margin-top: 14px; max-height: 380px; overflow: auto; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin: 14px 0; font-size: .96rem; }
+.facts dt { color: var(--ws-muted); } .facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+details.learn { border-top: 1px solid var(--ws-border-soft); } details.learn:last-of-type { border-bottom: 1px solid var(--ws-border-soft); }
+details.learn summary { padding: 13px 2px; font-weight: 600; cursor: pointer; color: var(--ws-navy); }
+details.learn p { margin: 0 2px 12px; max-width: 66ch; font-size: .96rem; }
+
+/* Running total */
+aside { position: sticky; top: 88px; background: var(--ws-surface); border: 1px solid var(--ws-border); border-radius: 12px; overflow: hidden; }
+.tot { background: var(--ws-navy); color: #fff; padding: 16px 18px; width: 100%; border: 0; text-align: left; display: block; }
+.tot span { display: block; font-size: .85rem; opacity: .88; } .tot b { font-size: 1.85rem; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.side { padding: 14px 18px 18px; font-size: .92rem; max-height: calc(100vh - 230px); overflow: auto; }
+.side h3 { font-size: .86rem; color: var(--ws-muted); margin: 14px 0 4px; } .side h3:first-child { margin-top: 0; }
+.ln { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--ws-border-soft); }
+.ln span small { display: block; color: var(--ws-muted); font-size: .8rem; } .ln b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ln.save b { color: var(--ws-green); } .ln.maybe b { color: var(--ws-amber); }
+
+/* Result */
+.big { font-size: 2.7rem; font-weight: 700; color: var(--ws-navy); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.range { color: var(--ws-muted); margin-top: 4px; }
+.tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--ws-border); margin: 22px 0 18px; }
+.tabs button { border: 0; background: none; padding: 11px 13px; font-size: .95rem; font-weight: 600; color: var(--ws-muted); border-bottom: 3px solid transparent; cursor: pointer; white-space: nowrap; }
+.tabs button[aria-selected=true] { color: var(--ws-navy); border-color: var(--ws-gold); }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+th { text-align: left; color: var(--ws-muted); font-weight: 600; font-size: .84rem; padding: 7px 8px; border-bottom: 1px solid var(--ws-border); vertical-align: bottom; }
+td { padding: 8px; border-bottom: 1px solid var(--ws-border-soft); vertical-align: top; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.sum td { font-weight: 700; border-top: 2px solid var(--ws-navy); border-bottom: 0; }
+.ybar { height: 9px; background: var(--ws-navy); border-radius: 0 4px 4px 0; min-width: 2px; }
+.w { border-bottom: 1px solid var(--ws-border-soft); padding: 12px 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; }
+.w b.v { font-variant-numeric: tabular-nums; text-align: right; }
+.w div { grid-column: 1 / -1; color: var(--ws-muted); font-size: .9rem; overflow-wrap: anywhere; }
+.kind { font-size: .78rem; font-weight: 600; color: var(--ws-navy); background: var(--ws-navy-bg); padding: 1px 7px; border-radius: 5px; margin-left: 6px; white-space: nowrap; }
+.form { padding: 14px 0; border-bottom: 1px solid var(--ws-border-soft); } .form b { color: var(--ws-navy); }
+.form ul { margin: 6px 0 0; padding-left: 22px; font-size: .94rem; } .form li { margin: 3px 0; }
+.adj { display: flex; gap: 18px; flex-wrap: wrap; margin: 4px 0 14px; } .adj label.f { margin-top: 0; } .adj input { max-width: 120px; }
+footer { border-top: 1px solid var(--ws-border); background: var(--ws-surface); font-size: .84rem; color: var(--ws-muted); }
+footer div { max-width: 1120px; margin: 0 auto; padding: 16px; } footer p + p { margin-top: 6px; }
+.onlyprint { display: none; }
+@media (max-width: 860px) {
+  main { grid-template-columns: minmax(0, 1fr); padding-bottom: 110px; }
+  aside { position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 40; border-radius: 14px 14px 0 0; box-shadow: var(--ws-shadow); }
+  .tot { display: flex; justify-content: space-between; align-items: center; padding: 11px 18px; cursor: pointer; } .tot b { font-size: 1.35rem; }
+  aside:not(.open) .side { display: none; } .side { max-height: 55vh; }
+  footer { padding-bottom: 70px; }
+}
+@media (max-width: 560px) {
+  .brand img { height: 42px; } .brand-t span { display: none; } .brand-t b { font-size: .95rem; } .brand-in { gap: 10px; padding: 7px 12px; }
+  .card { padding: 18px 15px; } h1 { font-size: 1.4rem; } .big { font-size: 2.2rem; }
+}
+@media print {
+  html { font-size: 12px; } @page { margin: 14mm; }
+  .brand { position: static; } .brand-links, .tabs, .nav, aside, .noprint, .step:not(.onpaper), .bar { display: none !important; }
+  main { display: block; padding: 12px 0; max-width: none; } .card { border: 0; padding: 0; } .pane[hidden] { display: block !important; } .onlyprint { display: block; }
+  .pane { margin-top: 18px; } .w, .form, tr { break-inside: avoid; } body.ws { background: #fff; font-size: 12px; } * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+</style>
+</head>
+<body class="ws">
+<header class="brand"><div class="brand-in">
+  <a href="https://www.adamscameron.com/" target="_blank" rel="noopener"><img src="images/ac-logo-small.png" alt="Adams, Cameron &amp; Co., Realtors" width="67" height="52"></a>
+  <div class="brand-t"><b>Property Tax &amp; Homestead Calculator</b><span>Adams, Cameron &amp; Co., Realtors · Volusia and Flagler counties</span></div>
+  <div class="brand-links"><a id="toTools" href="./index.html" hidden>← Tools</a><a id="toFeedback" href="./feedback.html?tool=property-tax" hidden>Feedback</a><a href="https://www.adamscameron.com/" target="_blank" rel="noopener">adamscameron.com</a></div>
+</div></header>
+<main id="main" class="solo"><section id="screen" aria-live="polite"><div class="card">Loading…</div></section><aside id="side" hidden></aside></main>
+<footer><div>
+  <p><b>An estimate, not a guarantee.</b> The county property appraiser decides who qualifies and what a home is worth, and next year's tax rates aren't set until fall. This is not tax or legal advice, and it isn't the tax estimate Florida requires on listings (s. 689.261, F.S.).</p>
+  <p>The address you look up is checked against public tax records. Your answers stay on this device. We count visits and finished estimates, never what you answered. Provided by <a href="https://www.adamscameron.com/" target="_blank" rel="noopener">Adams, Cameron &amp; Co., Realtors</a>.</p>
+</div></footer>
+
+<script>
+const PROXY_BASE = 'https://mls-proxy-975684028597.us-east1.run.app';
+const API = PROXY_BASE + '/property-tax';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const usd = (n) => (n < 0 ? '−$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-US');
+const cents = (n) => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pct = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n * 100).toFixed(1) + '%';
+const num = (v) => PropertyTax.num(v);
+const keep = { get(k) { try { return sessionStorage.getItem(k); } catch { return null; } }, set(k, v) { try { sessionStorage.setItem(k, v); } catch { /* blocked inside some frames */ } } };
+
+let R = null;            // the rules (amounts, limits, forms)
+let home = null;         // the home's public facts and tax rates
+let A = fresh();         // the visitor's answers; never sent anywhere
+let at = 'home', tab = 'estimate', counted = false;
+
+function fresh() { return { owners: [{}], ownership: 'solo' }; }
+const who = (i) => i === 0 ? 'You' : A.ownership === 'married' ? 'Your spouse' : `Owner ${i + 1}`;
+const Y = () => R.defaults.baseYear;
+const own = () => A.situation === 'own';
+const livesHere = () => A.homestead === 'yes' || A.homestead === 'unsure';
+const keepsHomestead = () => own() && A.hasHomestead === 'yes';
+const firstYear = () => own() || A.timing !== 'later' ? Y() : Y() + 1;
+const limits = () => { const ys = Object.keys(R.incomeLimits).map(Number), y = Math.min(Math.max(...ys), firstYear()); return { year: y, ...R.incomeLimits[y] }; };
+const inflation = () => A.inflation == null || A.inflation === '' ? R.defaults.inflation : num(A.inflation) / 100;
+const market = () => A.market == null || A.market === '' ? R.defaults.market : num(A.market) / 100;
+
+// ── Talking to the server: the address and the home only ───────────────────
+async function api(path, body) {
+  const r = await fetch(API + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || 'Something went wrong. Please try again.');
+  return d;
+}
+const findHomes = (address) => api('/find', { address });
+const getHome = (c, k) => api(`/home?county=${encodeURIComponent(c)}&key=${encodeURIComponent(k)}`);
+
+// ── Starting value and the estimate ────────────────────────────────────────
+function start() {
+  return PropertyTax.startingValue({ justValue: home.justValue, trend: home.trend, price: own() ? 0 : A.price, newlyBuilt: A.changes === 'new', renovated: A.changes === 'renovated', rules: R });
+}
+function inputs(startValue) {
+  const p = A.port || {};
+  return {
+    levies: home.rates.levies, situation: A.situation || 'buying', homestead: A.homestead || 'yes', hasHomestead: A.hasHomestead,
+    residentDec2026: A.resident || 'unsure', baseYear: Y(), firstYear: firstYear(), startValue,
+    currentAV: own() ? (num(A.currentAV) || home.assessedValue || 0) : 0, currentAVYear: home.rollYear || Y() - 1,
+    portability: { answer: A.portable, jv: p.jv, av: p.av, share: num(p.owners) > 1 ? Math.min(1, (num(p.moving) || 1) / num(p.owners)) : 1, otherCounty: !!p.otherCounty },
+    ownership: A.ownership, owners: A.owners, titleCount: A.titleCount, grannyFlat: A.granny, nonAdValorem: A.assessments, inflation: inflation(), market: market(),
+  };
+}
+const chosenValue = () => num(A.startValue) || start().value;
+function result() {
+  const v = chosenValue(), s = start(), input = inputs(v), r = PropertyTax.estimate(input, R);
+  const at1 = (x) => PropertyTax.estimate(inputs(x), R, { years: 1 }).first.total;
+  const own2 = num(A.startValue) > 0;
+  r.low = at1(own2 ? v * 0.95 : s.low || v); r.high = at1(own2 ? v * 1.05 : s.high || v);
+  r.maybe = PropertyTax.possibilities(input, R); r.start = s; r.value = v; r.raw = input;
+  return r;
+}
+
+// ── Questions ──────────────────────────────────────────────────────────────
+// { id, on(), title, why, body() } ; one plain question per screen.
+const yn = (extra) => [['yes', 'Yes'], ['no', 'No'], ...(extra === false ? [] : [['unsure', 'Not sure']])];
+const opts = (key, list, { row = true, o = null, value } = {}) => `<div class="opts${row ? ' row' : ''}" role="group">` + list.map(([v, l, s]) =>
+  `<button type="button" class="opt" data-set="${key}" data-v="${v}"${o != null ? ` data-o="${o}"` : ''} aria-pressed="${value === v}">${l}${s ? `<small>${s}</small>` : ''}</button>`).join('') + '</div>';
+const moneyBox = (key, label, value, hint = '', o = null) => `<label class="f" for="i_${key}${o ?? ''}">${label}</label><input class="money" type="text" inputmode="numeric" autocomplete="off" id="i_${key}${o ?? ''}" data-in="${key}"${o != null ? ` data-o="${o}"` : ''} value="${esc(value ? usd(num(value)) : '')}" placeholder="$">${hint ? `<p class="why" style="margin:6px 0 0">${hint}</p>` : ''}`;
+const each = (key, follow, choices = yn()) => A.owners.map((o, i) => `<div class="person">${A.owners.length > 1 ? `<strong>${who(i)}</strong>` : ''}${opts(key, choices, { o: i, value: o[key] })}${follow ? follow(o, i) : ''}</div>`).join('');
+const subQ = (i, key, q, hint, list = yn()) => `<p class="q">${q}${hint ? `<small>${hint}</small>` : ''}</p>${opts(key, list, { o: i, value: A.owners[i][key] })}`;
+const isYes = (v) => v === 'yes';
+
+const QUESTIONS = [
+  { id: 'situation', title: 'Are you buying this home, or do you already own it?', why: 'When a home is sold, its taxable value starts over. The seller\'s tax bill doesn\'t come with the house.',
+    body: () => opts('situation', [['buying', 'I\'m buying it', 'Or thinking about it'], ['own', 'I already own it']], { row: false, value: A.situation }), auto: true },
+  { id: 'timing', on: () => !own(), title: `When will it be yours?`, why: 'Florida taxes a home by who owns it on January 1. Your own exemptions start the first January 1 you own it and live there.',
+    body: () => opts('timing', [['now', `By January 1, ${Y()}`, `Your first bill is for ${Y()}`], ['later', `Later in ${Y()}`, `Your first bill of your own is for ${Y() + 1}`]], { row: false, value: A.timing }), auto: true },
+  { id: 'price', on: () => !own(), title: 'What\'s the price?', why: 'The county doesn\'t use your price as the taxable value. It values homes as a group, usually at less than buyers paid. The price tells us when this home\'s value may jump.',
+    body: () => moneyBox('price', 'Price <small>(you can skip this)</small>', A.price) + `<label class="f">Has the home been built, added to or renovated since the start of ${Y() - 1}?</label>` +
+      opts('changes', [['new', 'Newly built'], ['renovated', 'Renovated or added to'], ['no', 'No'], ['unsure', 'Not sure']], { value: A.changes }) },
+  { id: 'hasHomestead', on: own, title: 'Do you have a homestead exemption on it now?', why: home0 => home0 && home0.homestead ? 'County records show one on this home.' : 'County records don\'t show one on this home.',
+    body: () => opts('hasHomestead', yn(false), { value: A.hasHomestead }) + moneyBox('currentAV', `Assessed value on your ${home.rollYear || Y() - 1} tax notice`, A.currentAV || home.assessedValue, home.assessedValue ? `From the certified ${home.rollYear || ''} tax roll. Change it if your notice says something else.` : 'It\'s on your tax notice, and it can be lower than the market value.') },
+  { id: 'start', title: 'The county\'s market value for this home', why: 'Everything starts from this number. We begin with the county\'s latest value, not the sale price.', body: startBody },
+  { id: 'homestead', title: 'Will this be your permanent home?', why: 'The homestead exemption is only for the home you live in as your permanent residence. A second home or a rental pays the full tax.',
+    body: () => opts('homestead', yn(), { value: A.homestead }), auto: true },
+  { id: 'resident', on: () => livesHere() && !keepsHomestead(), title: () => new Date() < new Date(2027, 0, 1) ? 'Will your permanent home be in Florida on December 31, 2026?' : 'Was your permanent home in Florida on December 31, 2026?', why: 'Under Amendment 3, people who lived in Florida on that date get the larger exemption right away. Newer residents get $50,000 (it rises with inflation) for their first four years of homestead, then the full amount. School taxes are the same for both.',
+    body: () => opts('resident', yn(), { value: A.resident }), auto: true },
+  { id: 'portable', on: () => livesHere() && !keepsHomestead(), title: () => `Have you had a homestead exemption on another Florida home since January 1, ${firstYear() - R.caps.portabilityYears}?`, why: 'Florida limits how fast a homestead\'s taxable value can rise. If yours fell behind its market value, you can bring up to $500,000 of that difference to your next home. You have three years from the January 1 after you leave.', body: portBody },
+  { id: 'owners', on: livesHere, title: 'Who will own the home?', why: 'Each owner who lives there can qualify for exemptions of their own.', body: ownersBody },
+  { id: 'widow', on: () => livesHere() && A.ownership !== 'married', title: () => ask('a widow or widower who hasn\'t remarried'), why: `Worth $5,000 off the taxable value. It ends if you remarry.`, body: () => each('widow') },
+  { id: 'blind', on: livesHere, title: () => ask('legally blind'), why: 'Worth $5,000 off the taxable value. With a lower household income, it can remove the property tax entirely.',
+    body: () => each('blind', (o, i) => isYes(o.blind) ? `<div class="sub">${incomeQ(i)}</div>` : '') },
+  { id: 'disabled', on: livesHere, title: () => ask('totally and permanently disabled'), why: 'Worth $5,000 off the taxable value, and some conditions remove the property tax entirely.',
+    body: () => each('disabled', (o, i) => isYes(o.disabled) ? `<div class="sub">${subQ(i, 'mobility', 'Does one of these apply?', '', [['quadriplegic', 'Quadriplegic'], ['paraplegic', 'Paraplegic'], ['hemiplegic', 'Hemiplegic'], ['wheelchair', 'Uses a wheelchair'], ['none', 'None of these']])}${['paraplegic', 'hemiplegic', 'wheelchair'].includes(o.mobility) ? incomeQ(i) : ''}</div>` : '') },
+  { id: 'veteran', on: livesHere, title: () => ask('a veteran with a service-connected disability'), why: 'A VA rating of 10% or more is worth $5,000 off the taxable value. A total and permanent rating removes the property tax entirely.',
+    body: () => each('veteran', (o, i) => isYes(o.veteran) ? `<div class="sub"><label class="f" for="i_rating${i}">VA disability rating, as a percent</label><input class="money" type="text" inputmode="numeric" id="i_rating${i}" data-in="rating" data-o="${i}" value="${esc(o.rating || '')}" placeholder="%">
+      ${subQ(i, 'veteranTotal', 'Does the VA rate the disability as total and permanent?')}${subQ(i, 'veteranWheelchair', 'Does the service-connected disability require a wheelchair?')}
+      ${subQ(i, 'veteran65', `65 or older on January 1, ${firstYear()}?`, '', yn(false))}${isYes(o.veteran65) ? subQ(i, 'combat', 'Is any part of the disability combat-related?', 'The tax is discounted by the same percent as the rating.') : ''}</div>` : '') },
+  { id: 'survivingSpouse', on: () => livesHere() && A.ownership !== 'married', title: () => ask('the surviving spouse of a veteran or first responder'), why: 'This is for a spouse who died from service or in the line of duty, or a veteran or first responder who already paid no property tax because of a disability. It removes the property tax entirely.', body: () => each('survivingSpouse') },
+  { id: 'firstResponder', on: livesHere, title: () => ask('a first responder who is totally and permanently disabled from a line-of-duty injury'), why: 'This covers law enforcement, correctional officers, firefighters, EMTs and paramedics. It removes the property tax entirely.', body: () => each('firstResponder') },
+  { id: 'deployed', on: livesHere, title: () => `Will ${A.owners.length > 1 ? 'either of you have' : 'you have'} been deployed outside the U.S. in ${firstYear() - 1} on active duty?`, why: 'The exemption matches the share of the year spent deployed in an operation the Legislature has named.',
+    body: () => each('deployed', (o, i) => isYes(o.deployed) ? `<div class="sub"><label class="f" for="i_deployedDays${i}">Days deployed in ${firstYear() - 1}</label><input class="money" type="text" inputmode="numeric" id="i_deployedDays${i}" data-in="deployedDays" data-o="${i}" value="${esc(o.deployedDays || '')}"></div>` : '', yn(false)) },
+  { id: 'senior', on: livesHere, title: () => ask(`65 or older on January 1, ${firstYear()}`, true), why: seniorWhy,
+    body: () => each('senior', (o, i) => { const l = limits(); return isYes(o.senior) ? `<div class="sub">${subQ(i, 'seniorIncome', `Will your household's ${firstYear() - 1} income be under about ${usd(l.senior)}?`, `Adjusted gross income of everyone in the home.${l.official && l.year === firstYear() ? '' : ` This is our estimate: the state hasn't published the ${firstYear()} limit yet.`}`)}${own() && isYes(o.seniorIncome) ? subQ(i, 'senior25', 'Have you lived in this home as your permanent home for 25 years or more?', `Where it's offered, this removes the county's and city's tax. The home's market value had to be under ${usd(R.amounts.senior25MaxValue)} the first year you applied.`) : ''}</div>` : ''; }, yn(false)) },
+  { id: 'granny', on: livesHere, title: 'Will you build living quarters for a parent or grandparent who is 62 or older?', why: 'Part of what the new space adds to the home\'s value can be left off the tax roll: its cost, or 20% of the home\'s assessed value, whichever is less.', body: () => opts('granny', yn(false), { value: A.granny }), auto: true },
+];
+
+const ask = (what, future) => A.owners.length > 1 ? `${future ? 'Will any owner be' : 'Is any owner'} ${what}?` : `${future ? 'Will you be' : 'Are you'} ${what}?`;
+const incomeQ = (i) => { const l = limits(); return subQ(i, 'disabilityIncome', `Will your household's ${firstYear() - 1} income be under about ${usd(l.disability)}?`, l.official && l.year === firstYear() ? '' : `This is our estimate: the state hasn't published the ${firstYear()} limit yet.`); };
+function seniorWhy() {
+  const names = [...new Set(home.rates.levies.map((l) => l.local).filter(Boolean))].map((n) => [n, R.localSenior[n]]).filter(([, o]) => o && o.amount);
+  if (!names.length) return 'Some counties and cities offer an extra exemption to seniors with lower incomes.';
+  return 'For this home, seniors with lower incomes can get ' + names.map(([n, o]) => `up to ${usd(o.amount)} off ${esc(n)}'s tax`).join(' and ') + '.' + (names.some(([, o]) => !o.confirmed) ? ' Check the amount with the property appraiser.' : '');
+}
+
+function startBody() {
+  const s = start(), t = home.trend, f = t ? t.factor - 1 : 0;
+  const base = home.justValue ? `<dt>County value${home.rollYear ? `, ${home.rollYear}` : ''}</dt><dd>${usd(home.justValue)}</dd>` : '';
+  let how = '';
+  if (s.method === 'newHome') how = `The county's last value is from before the home was built, so it's mostly the lot. Newly sold homes here are usually valued at about ${Math.round(R.startValue.priceShare * 100)}% of their price.`;
+  else if (t) how = `${cap(t.homesKind)} in ${esc(t.where)} changed ${pct(f)} from the ${t.from} roll to the ${t.to} roll (the middle of ${t.homes.toLocaleString('en-US')} homes). We assume the same change again.`;
+  else if (home.justValue) how = home.county === 'Flagler' ? 'We don\'t have a yearly trend for Flagler County yet, so this is the latest county value with no change.' : 'No yearly trend is available for this kind of home, so this is the latest county value with no change.';
+  let flag = '';
+  if (s.method === 'range') flag = `<p class="note">${s.reason === 'price' ? 'The price is well above the county\'s value, which often means the home was improved or is newer than the county\'s record.' : 'Building work usually raises the county\'s value.'} It could be as high as <b>${usd(s.high)}</b>, so your estimate shows a range.</p>`;
+  return `<dl class="facts">${base}<dt>Our estimate for ${Y()}</dt><dd>${s.value ? usd(s.value) : 'Not available'}</dd></dl><p class="why">${how}</p>${flag}` +
+    moneyBox('startValue', 'Use a different value <small>(optional)</small>', A.startValue);
+}
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+let priorList = null, priorMsg = '';
+function portBody() {
+  const p = A.port || (A.port = {});
+  let h = opts('portable', yn(), { value: A.portable });
+  if (A.portable !== 'yes') return h;
+  h += `<div class="sub"><p class="q">Your previous home<small>We can look up a home in Volusia or Flagler County. For anywhere else in Florida, use your last tax notice from that home.</small></p>
+    <div class="find"><div><label class="f" for="priorAddr" style="margin-top:0">Street address</label><input type="text" id="priorAddr" autocomplete="off" value="${esc(p.address || '')}" placeholder="123 Main St, Ormond Beach"></div><button type="button" class="btn" id="priorGo">Look it up</button></div>
+    <div id="priorOut">${priorMsg ? `<p class="${priorList ? 'why' : 'err'}" style="margin:10px 0 0">${esc(priorMsg)}</p>` : ''}${priorList ? `<div class="homes">${priorList.map((x, i) => `<button type="button" class="opt" data-prior="${i}">${esc(title(x.address))}<small>${esc(title(x.city))} ${esc(x.zip)}</small></button>`).join('')}</div>` : ''}</div>
+    ${moneyBox('port.jv', 'Its market value <small>(also called just value)</small>', p.jv)}${moneyBox('port.av', 'Its assessed value', p.av)}
+    <p class="q">Who owned that home?</p>${opts('port.shared', [['no', 'Only the people moving to this home'], ['yes', 'Someone else too']], { row: false, value: p.shared })}
+    ${p.shared === 'yes' ? `<div class="adj" style="margin-top:12px"><div><label class="f" for="i_po">Owners on that home</label><input type="text" inputmode="numeric" id="i_po" data-in="port.owners" value="${esc(p.owners || '')}"></div><div><label class="f" for="i_pm">How many are moving here</label><input type="text" inputmode="numeric" id="i_pm" data-in="port.moving" value="${esc(p.moving || '')}"></div></div>` : ''}
+    ${portNote()}</div>`;
+  return h;
+}
+function portNote() {
+  const i = inputs(chosenValue()), b = num(A.port.jv) && num(A.port.av) ? PropertyTax.estimate({ ...i, homestead: 'yes' }, R, { years: 1 }).first.port : null;
+  if (b) return `<p class="note" id="portNote">You'd bring <b>${usd(b.benefit)}</b> with you. That comes off this home's assessed value.</p>`;
+  return `<p class="note" id="portNote"${num(A.port.jv) && num(A.port.av) ? '' : ' hidden'}>Those two values are the same or the assessed value is higher, so there's nothing to bring.</p>`;
+}
+function ownersBody() {
+  const v = A.ownersSet ? A.ownership : null;
+  return opts('ownership', [['solo', 'Just me'], ['married', 'My spouse and me'], ['others', 'Me and someone I\'m not married to']], { row: false, value: v }) +
+    (v === 'others' ? `<div class="sub"><p class="q">How many owners will live in the home?</p>${opts('living', [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']], { value: String(A.owners.length) })}
+      <label class="f" for="i_title">How many owners in all will be on the deed?</label><input class="money" type="text" inputmode="numeric" id="i_title" data-in="titleCount" value="${esc(A.titleCount || '')}"></div>` : '');
+}
+const visible = () => QUESTIONS.filter((q) => !q.on || q.on());
+const val = (x) => typeof x === 'function' ? x(home) : x;
+
+// ── Screens ────────────────────────────────────────────────────────────────
+function render(focus) {
+  const m = $('main'), showSide = home && at !== 'home' && at !== 'result';
+  m.classList.toggle('solo', !showSide);
+  if (at === 'home') homeScreen(); else if (at === 'result') resultScreen(); else questionScreen();
+  side(showSide);
+  if (focus) { window.scrollTo(0, 0); const h = $('screen').querySelector('h1,h2'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); h.style.outline = 'none'; } }
+  save();
+}
+function save() { if (home) keep.set('ptax', JSON.stringify({ A, at, h: home.manual ? { manual: home.rates.district, county: home.county, v: home.justValue } : { county: home.county, key: home.key } })); }
+
+let list = null, msg = '', busy = false, areas = null;
+function homeScreen() {
+  $('screen').innerHTML = `<h1>What will you actually pay in property tax?</h1>
+  <p class="lead">Two people can buy the same house and owe very different taxes. Look up a home, answer a few questions about you, and see your own estimate, every exemption you may qualify for, and the forms to file.</p>
+  <div class="card"><form class="find" id="findForm"><div><label class="f" for="addr" style="margin-top:0">Home address in Volusia or Flagler County</label><input type="text" id="addr" autocomplete="off" placeholder="123 Main St, Ormond Beach" value="${esc(A.address || '')}"></div><button class="btn go" ${busy ? 'disabled' : ''}>${busy ? 'Looking…' : 'Look up'}</button></form>
+  ${msg ? `<p class="${list ? 'why' : 'err'}" style="margin-bottom:0" role="status">${esc(msg)}</p>` : ''}
+  ${list ? `<div class="homes">${list.map((x, i) => `<button type="button" class="opt" data-home="${i}">${esc(title(x.address))}<small>${esc(title(x.city))} ${esc(x.zip)}${x.use ? ' · ' + esc(title(x.use)) : ''}</small></button>`).join('')}</div>` : ''}
+  ${areas ? manualBody() : '<button type="button" class="link" id="manual">I don\'t have an address yet, or it isn\'t found</button>'}</div>
+  <h2 style="margin:30px 0 8px">How Florida property tax works</h2>${LEARN()}`;
+}
+const manualBody = () => `<div class="sub" style="margin-top:18px"><label class="f" for="area">Where is the home?</label><select id="area">${areas.map((a, i) => `<option value="${i}">${esc(a.area === 'Unincorporated' ? `${a.county} County, outside a city` : a.area)}${sameArea(a) ? ` (${a.total.toFixed(2)} rate)` : ''}</option>`).join('')}</select>
+  <label class="f" for="manualValue">The county's market value <small>(if you only know the price, use about ${Math.round(R.startValue.priceShare * 100)}% of it)</small></label><input class="money" type="text" inputmode="numeric" id="manualValue" placeholder="$"><div class="nav"><span></span><button type="button" class="btn go" id="manualGo">Continue</button></div></div>`;
+const sameArea = (a) => areas.filter((b) => b.area === a.area && b.county === a.county).length > 1;
+const LEARN = () => [
+  ['Why the seller\'s tax bill isn\'t yours', 'A long-time owner may pay tax on a value that has been held down for years. When the home sells, that protection ends and the county starts over at market value on the next January 1. The seller\'s exemptions leave with them too.'],
+  ['Market, assessed and taxable value', 'Market value (the county calls it just value) is what the county thinks the home is worth. Assessed value is market value after any limit on yearly increases. Taxable value is assessed value minus your exemptions. Your tax is the taxable value times the local tax rates.'],
+  ['Save Our Homes', 'Once you have a homestead exemption, your assessed value can rise by no more than 3% a year, or by inflation if that\'s lower, however fast the market climbs.'],
+  ['Portability', `If you leave a Florida homestead whose assessed value is below its market value, you can bring up to ${usd(R.caps.portabilityMax)} of that difference to your next Florida home. You have three years.`],
+  ['Amendment 3', `Voters approved a larger homestead exemption in November 2026. For everything except school taxes, it covers the first ${usd(R.homestead.full[2027])} of assessed value in 2027 and the first ${usd(R.homestead.full[2028])} from 2028. School taxes keep a ${usd(R.homestead.school)} exemption. People who weren't Florida residents on December 31, 2026 start at $50,000 and reach the full amount in their fifth year.`],
+  ['School taxes and everything else', 'Your bill has several parts: schools, the county, your city, and districts such as hospitals and water management. Some exemptions come off all of them and some off only a few, so we work out each one separately.'],
+  ['Mistakes that cost people money', 'Exemptions aren\'t automatic: you have to apply by March 1. You must own the home and live in it on January 1. And portability is a separate form, filed with your homestead application.'],
+].map(([h, p]) => `<details class="learn"><summary>${h}</summary><p>${p}</p></details>`).join('');
+const title = (s) => String(s || '').toLowerCase().replace(/(^|[\s-])[a-z]/g, (m) => m.toUpperCase()).replace(/\b(Ne|Nw|Se|Sw)\b/g, (m) => m.toUpperCase());
+
+function questionScreen() {
+  const qs = visible(), i = qs.findIndex((q) => q.id === at);
+  if (i < 0) { at = qs[0].id; return questionScreen(); }
+  const q = qs[i];
+  $('screen').innerHTML = `${i === 0 ? homeCard() : ''}<div class="card"><p class="step">${esc(home.address)} · Question ${i + 1} of ${qs.length}</p><div class="bar"><i style="width:${Math.round((i + 1) / qs.length * 100)}%"></i></div>
+    <h2>${val(q.title)}</h2><p class="why">${q.id === 'start' ? '' : '<b>Why we ask:</b> '}${val(q.why)}</p>${q.body()}${worth(q)}
+    <div class="nav"><button type="button" class="btn" data-go="back">Back</button><button type="button" class="btn go" data-go="next">${i === qs.length - 1 ? 'See my estimate' : 'Next'}</button></div></div>`;
+}
+function homeCard() {
+  if (home.manual) return '';
+  return `<div class="card"><h2>${esc(home.address)}</h2><p class="why" style="margin-bottom:0">${esc([home.city, home.zip].filter(Boolean).join(' '))}${home.use ? ' · ' + esc(title(home.use)) : ''}${home.yearBuilt ? ' · built ' + home.yearBuilt : ''}</p>
+  <dl class="facts"><dt>County market value</dt><dd>${usd(home.justValue)}</dd>${home.assessedValue ? `<dt>Current owner's assessed value</dt><dd>${usd(home.assessedValue)}</dd>` : ''}<dt>Homestead now</dt><dd>${home.homestead ? 'Yes' : 'No'}</dd></dl>
+  <p class="note">If you're buying, the current owner's exemptions and assessed value belong to them and don't transfer to you. <a href="${esc(home.countyUrl)}" target="_blank" rel="noopener">See the county's record</a></p></div>`;
+}
+// What the answer on this screen is worth, as soon as it's given
+function worth(q) {
+  const keys = { widow: ['widow'], blind: ['blind', 'disabledIncome'], disabled: ['disabled', 'quadriplegic', 'disabledIncome'], veteran: ['veteran10', 'veteranTotal', 'veteranWheelchair', 'combatDiscount'], survivingSpouse: ['survivingSpouse'], firstResponder: ['firstResponder'], deployed: ['deployed'], senior: ['senior', 'senior25'], homestead: ['homestead', 'homesteadNew', 'homesteadSchool'] }[q.id];
+  if (!keys) return '';
+  const sum = result().first.exemptions.filter((e) => keys.includes(e.key)).reduce((s, e) => s + e.dollars, 0);
+  return `<p class="note" id="worth"${sum >= 1 ? '' : ' hidden'}>That's worth about <b>${usd(sum)}</b> a year.</p>`;
+}
+
+const labelOf = (e) => (R.exemptions[e.key] || {}).label || e.key;
+const ownerTag = (e) => e.owner != null && A.owners.length > 1 && !['senior', 'senior25'].includes(e.key) ? who(e.owner) : '';
+const MAYBE = { homestead: 'Making this your permanent home', residentDec2026: 'Living in Florida on December 31, 2026', widow: 'Widow or widower', blind: 'Legally blind', disabled: 'Totally and permanently disabled', disabilityIncome: 'Disability, with income under the limit', veteran: 'Veteran with a disability rating', veteranTotal: 'Total and permanent VA rating', veteranWheelchair: 'Service-connected wheelchair use', combat: 'Combat-related disability discount', survivingSpouse: 'Surviving spouse', firstResponder: 'Disabled first responder', senior: 'Senior exemption', seniorIncome: 'Senior exemption (income under the limit)', senior25: '25-year senior exemption' };
+function capLabel(r) { return r.first.port ? R.exemptions.portability.label : keepsHomestead() ? 'Save Our Homes limit' : 'Limit on yearly increases'; }
+function lines(r) {
+  return (r.capValue >= 1 ? `<div class="ln save"><span>${capLabel(r)}<small>${usd(r.first.jv - r.first.avOther)} off the value</small></span><b>−${usd(r.capValue)}</b></div>` : '') +
+    r.first.exemptions.filter((e) => e.dollars >= 0.5).map((e) => `<div class="ln save"><span>${labelOf(e)}${ownerTag(e) ? ` (${ownerTag(e)})` : ''}<small>${amountText(e)}${R.exemptions[e.key].form ? ` · Form ${R.exemptions[e.key].form}` : ''}</small></span><b>−${usd(e.dollars)}</b></div>`).join('');
+}
+function amountText(e) {
+  if (e.kind === 'discount') return `${e.percent}% off the tax`;
+  const s = e.school, n = e.nonSchool;
+  return s && n && s !== n ? `${usd(s)} off school value, ${usd(n)} off the rest` : s && n ? `${usd(s)} off the value` : s ? `${usd(s)} off school value` : `${usd(n)} off ${e.kind === 'senior' || e.kind === 'senior25' ? 'county or city' : 'non-school'} value`;
+}
+const maybeLines = (r) => r.maybe.map((m) => `<div class="ln maybe"><span>${MAYBE[m.key]}${m.owner != null && A.owners.length > 1 ? ` (${who(m.owner)})` : ''}</span><b>${usd(m.dollars)}</b></div>`).join('');
+let sideOpen = false;
+function side(show) {
+  const el = $('side'); el.hidden = !show; if (!show) return;
+  const r = result(); el.classList.toggle('open', sideOpen);
+  el.innerHTML = `<button type="button" class="tot" id="sideBtn" aria-expanded="${sideOpen}"><span>Your ${r.first.year} tax so far</span><b>${usd(r.first.total)}</b></button><div class="side">
+    <h3>With no exemptions</h3><div class="ln"><span>Market value ${usd(r.first.jv)}</span><b>${usd(r.withoutAnything)}</b></div>
+    <h3>Taken off so far</h3>${lines(r) || '<p class="why" style="margin:4px 0">Nothing yet.</p>'}
+    ${r.maybe.length ? `<h3>Could be worth, if it applies</h3>${maybeLines(r)}` : ''}</div>`;
+}
+
+// ── Result ─────────────────────────────────────────────────────────────────
+function resultScreen() {
+  const r = result(), f = r.first, tabs = [['estimate', 'Estimate'], ['years', 'Next 5 years'], ['work', 'Show the work'], ...(livesHere() ? [['file', 'What to file']] : []), ['share', 'Save or share']];
+  if (!tabs.some(([k]) => k === tab)) tab = 'estimate';
+  const wide = Math.abs(r.high - r.low) > 20;
+  $('screen').innerHTML = `<div class="card"><p class="step onpaper">${esc(home.address)}${home.city ? ', ' + esc(home.city) : ''}<span class="onlyprint">Prepared ${new Date().toLocaleDateString('en-US')}</span></p><h2>Your ${f.year} property tax</h2>
+    <div class="big" style="margin-top:10px">${usd(f.total)}</div><p class="range">${wide ? `Likely between ${usd(Math.min(r.low, r.high))} and ${usd(Math.max(r.low, r.high))}. ` : ''}About ${usd(f.total / 12)} a month.</p>
+    ${r.saved >= 1 ? `<p style="margin-top:12px">Without your exemptions and limits it would be ${usd(r.withoutAnything + f.nonAdValorem)}, so they save you about <b>${usd(r.saved)}</b>.</p>` : ''}
+    ${firstYear() > Y() ? `<p class="note">You'll be buying during ${Y()}, so the ${Y()} bill is still based on the current owner's value and exemptions. Yours start in ${firstYear()}.</p>` : ''}
+    ${A.homestead === 'unsure' ? '<p class="note">You weren\'t sure this will be your permanent home, so homestead isn\'t counted here.</p>' : ''}
+    <p class="noprint" style="margin-top:8px"><button type="button" class="link" data-go="edit">Change my answers</button> &nbsp; <button type="button" class="link" data-go="restart">Start over with another home</button></p>
+    <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" aria-selected="${tab === k}" data-tab="${k}">${l}</button>`).join('')}</div>
+    <div class="pane" ${tab === 'estimate' ? '' : 'hidden'}>${estimatePane(r)}</div>
+    <div class="pane" ${tab === 'years' ? '' : 'hidden'}><h3 class="onlyprint">Next 5 years</h3>${yearsPane(r)}</div>
+    <div class="pane" ${tab === 'work' ? '' : 'hidden'}><h3 class="onlyprint">Show the work</h3>${workPane(r)}</div>
+    ${livesHere() ? `<div class="pane" ${tab === 'file' ? '' : 'hidden'}><h3 class="onlyprint">What to file</h3>${filePane(r)}</div>` : ''}
+    <div class="pane noprint" ${tab === 'share' ? '' : 'hidden'} ${tab === 'share' ? '' : 'style="display:none!important"'}>${sharePane()}</div></div>`;
+  if (!counted) { counted = true; fetch(PROXY_BASE + '/log/visit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tool: 'Property Tax Calculator: estimate finished', email: '' }) }).catch(() => {}); }
+}
+function estimatePane(r) {
+  const f = r.first, g = [['school', 'Schools'], ['county', 'County'], ['city', 'City'], ['other', 'Special districts']].map(([k, l]) => [l, f.levies.filter((x) => x.group === k)]).filter(([, x]) => x.length);
+  const disc = f.exemptions.find((e) => e.kind === 'discount');
+  return `<h3 style="margin-top:0">Where it goes</h3><table><tbody>${g.map(([l, x]) => `<tr><td>${l}</td><td class="n">${cents(x.reduce((s, y) => s + y.tax, 0))}</td></tr>`).join('')}
+    ${disc ? `<tr><td>${labelOf(disc)}</td><td class="n">−${cents(disc.dollars)}</td></tr>` : ''}${f.nonAdValorem ? `<tr><td>Special assessments you entered</td><td class="n">${cents(f.nonAdValorem)}</td></tr>` : ''}<tr class="sum"><td>Total</td><td class="n">${cents(f.total)}</td></tr></tbody></table>
+    ${r.saved >= 1 ? `<h3>What's taken off</h3>${lines(r)}` : ''}
+    ${r.maybe.length ? `<h3>Could be worth, if it applies</h3><p class="why" style="margin:0 0 4px">You answered "Not sure" to these, so they aren't counted.</p>${maybeLines(r)}` : ''}
+    ${isYes(A.granny) && A.homestead === 'yes' ? `<p class="note">New living quarters for your parent or grandparent can add up to ${usd(f.avOther * 0.2)} to the home's value without raising your tax. Your estimate doesn't include the new space.</p>` : ''}
+    <div class="noprint">${moneyBox('assessments', 'Special assessments on this home <small>(optional)</small>', A.assessments, 'Trash, stormwater, street lighting or a community development district (CDD) are billed with your taxes. Exemptions don\'t reduce them. The current tax bill lists them.')}</div>`;
+}
+function yearsPane(r) {
+  const max = Math.max(...r.years.map((y) => y.total), 1);
+  return `<div class="adj noprint"><div><label class="f" for="i_market">Home values change each year by</label><input type="text" inputmode="decimal" id="i_market" data-in="market" value="${esc(A.market ?? (R.defaults.market * 100))}"> %</div><div><label class="f" for="i_inflation">Inflation each year</label><input type="text" inputmode="decimal" id="i_inflation" data-in="inflation" value="${esc(A.inflation ?? (R.defaults.inflation * 100))}"> %</div></div>
+    <p class="why">These are assumptions, and you can change them${market() === 0 ? '. We start with values staying flat' : ''}. Tax rates are kept at ${home.rates.year}'s: cities, the county and schools set new ones every year.</p>
+    <div class="scroll"><table><thead><tr><th>Year</th><th class="n">Market value</th><th class="n">Assessed value</th><th class="n">Homestead, non-school</th><th class="n">Tax</th><th style="width:22%"></th></tr></thead><tbody>${r.years.map((y) => { const h = y.exemptions.find((e) => e.key === 'homestead' || e.key === 'homesteadNew');
+      return `<tr><td>${y.year}</td><td class="n">${usd(y.jv)}</td><td class="n">${usd(y.avOther)}</td><td class="n">${h ? usd(h.limit || h.nonSchool) : 'None'}</td><td class="n"><b>${usd(y.total)}</b></td><td><div class="ybar" style="width:${Math.round(y.total / max * 100)}%"></div></td></tr>`; }).join('')}</tbody></table></div>`;
+}
+
+// Every number, where it came from and how it was worked out
+function trail(r) {
+  const f = r.first, s = r.start, t = home.trend, rows = [], add = (label, value, kind, how, rule = '', url = '') => rows.push({ label, value, kind, how, rule, url });
+  const src = R.sources, typed = num(A.startValue) > 0;
+  if (home.manual) add('Market value', usd(home.justValue), 'Your answer', 'You entered this value.');
+  else if (home.justValue) add(`${home.rollYear || 'Current'} market value`, usd(home.justValue), 'Public record', home.justValueSource, 's. 193.011, F.S.', home.countyUrl);
+  if (t && !typed && s.method !== 'newHome') add('Yearly trend', pct(t.factor - 1), 'Model estimate', `Median change for ${t.homes.toLocaleString('en-US')} ${t.homesKind} in ${t.where}, ${t.from} to ${t.to} roll, leaving out homes with new construction`, '', src.roll);
+  if (A.price && !own()) add('Price', usd(num(A.price)), 'Your answer', 'Used only to see whether the county\'s value may jump' + (s.method === 'newHome' ? ', and as the starting point because the home is new' : ''));
+  add(`${Y()} market value used`, usd(r.value), typed ? 'Your answer' : 'Model estimate', typed ? 'You entered this value.' : s.formula + (s.method === 'range' ? `. Range: ${usd(s.low)} to ${usd(s.high)}` : ''));
+  if (f.year > Y()) add(`${f.year} market value`, usd(f.jv), 'Calculated', `${usd(r.value)} × ${(1 + market()).toFixed(3)}, your assumption for home values`);
+  if (keepsHomestead()) add(`${home.rollYear || Y() - 1} assessed value`, usd(r.raw.currentAV), A.currentAV ? 'Your answer' : 'Public record', A.currentAV ? 'From your tax notice' : home.justValueSource);
+  if (f.port) add('Portability benefit', usd(f.port.benefit), 'Calculated', f.port.formula, 's. 193.155(8), F.S.');
+  add('Assessed value' + (f.avSchool !== f.avOther ? ', non-school taxes' : ''), usd(f.avOther), 'Calculated', f.port ? `${usd(f.jv)} − ${usd(f.port.benefit)} = ${usd(f.avOther)}` : cap(f.how), 's. 193.155, F.S.');
+  if (f.avSchool !== f.avOther) add('Assessed value, school taxes', usd(f.avSchool), 'Calculated', 'The 5% limit doesn\'t apply to school taxes');
+  f.exemptions.forEach((e) => add(labelOf(e) + (ownerTag(e) ? ` (${ownerTag(e)})` : ''), '−' + cents(e.dollars), 'Calculated', amountText(e) + '. ' + because(e), R.exemptions[e.key].statute, /^homestead/.test(e.key) ? src.amendment3 : ''));
+  return rows;
+}
+function because(e) {
+  const local = () => [...new Set(home.rates.levies.map((l) => l.local).filter(Boolean))].filter((n) => R.localSenior[n]?.amount).map((n) => `${n} ${usd(R.localSenior[n].amount)}${R.localSenior[n].confirmed ? '' : ' (not yet confirmed)'}`).join(', ');
+  return ({ homesteadSchool: 'You said this will be your permanent home.', homestead: keepsHomestead() ? 'You have a homestead exemption now.' : 'You said this will be your permanent home and you lived in Florida on December 31, 2026.',
+    homesteadNew: A.resident === 'no' ? 'You said you didn\'t live in Florida on December 31, 2026.' : 'You weren\'t sure about living in Florida on December 31, 2026, so we used the smaller amount.',
+    senior: `You said you'll be 65 and under the income limit. ${local()}.`, senior25: 'You said you\'ve lived here 25 years and are under the income limit.' })[e.key] || 'From your answers.' + (e.limited ? ` Veteran and disability exemptions together stop at ${usd(R.amounts.combinedDisabilityMax)} per person.` : '');
+}
+function workPane(r) {
+  const f = r.first;
+  return trail(r).map((w) => `<div class="w"><span>${esc(w.label)}<span class="kind">${w.kind}</span></span><b class="v">${esc(w.value)}</b><div>${esc(w.how)}${w.rule ? ` · ${esc(w.rule)}` : ''}${w.url ? ` · <a href="${esc(w.url)}" target="_blank" rel="noopener">Source</a>` : ''}</div></div>`).join('') +
+    `<h3>Each tax on the bill</h3><div class="scroll"><table><thead><tr><th>Tax</th><th class="n">Rate per $1,000</th><th class="n">Taxable value</th><th class="n">Tax</th></tr></thead><tbody>${f.levies.map((l) => `<tr><td>${esc(l.name)}</td><td class="n">${l.rate.toFixed(4)}</td><td class="n">${usd(l.taxable)}</td><td class="n">${cents(l.tax)}</td></tr>`).join('')}
+    ${f.beforeDiscount !== f.adValorem ? `<tr><td colspan="3">Veteran's discount</td><td class="n">−${cents(f.beforeDiscount - f.adValorem)}</td></tr>` : ''}${f.nonAdValorem ? `<tr><td colspan="3">Special assessments</td><td class="n">${cents(f.nonAdValorem)}</td></tr>` : ''}<tr class="sum"><td>Total</td><td class="n">${f.levies.reduce((s, l) => s + l.rate, 0).toFixed(4)}</td><td></td><td class="n">${cents(f.total)}</td></tr></tbody></table></div>
+    <p class="why" style="margin-top:12px">Rates: ${esc(home.rates.asOf)}, ${esc(home.rates.area)} tax district ${esc(home.rates.district)} (<a href="${esc(R.sources.millage)}" target="_blank" rel="noopener">Florida Department of Revenue</a>). Rules version ${esc(R.version)}. Assumes ${(inflation() * 100).toFixed(1)}% inflation.</p>`;
+}
+function filePane(r) {
+  const a = R.appraisers[home.county], forms = PropertyTax.formsFor(r, { ...r.raw, homestead: 'yes' }), y = firstYear();
+  const personal = [...new Set(r.first.exemptions.map((e) => R.personalDocs[e.key]).filter(Boolean))];
+  if (!forms.length) return `<p>You already have homestead, and nothing you answered needs a new form.</p><p class="why">Tell the <a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a> if you stop living in the home.</p>`;
+  return `<p>File with the <a href="${esc(a.url)}" target="_blank" rel="noopener"><b>${esc(a.name)}</b></a> by <b>March 1, ${y}</b>. You must own the home and live there on January 1, ${y}. Nothing is filed for you here.</p>
+    ${forms.map(({ form }) => { const x = R.forms[form], docs = [...x.docs, ...(form === 'DR-501' ? personal : [])];
+      return `<div class="form"><b>Form ${form}</b>: ${esc(x.name)}<ul>${docs.map((d) => `<li>${esc(d)}</li>`).join('')}</ul></div>`; }).join('')}
+    <p style="margin-top:14px"><a href="${esc(a.formsUrl)}" target="_blank" rel="noopener">${esc(home.county)} County's forms</a> &nbsp;·&nbsp; <a href="${esc(R.formsUrl)}" target="_blank" rel="noopener">State forms</a></p>`;
+}
+const sharePane = () => `<p>Save the full worksheet, or send a link.</p>
+  <div class="nav" style="justify-content:flex-start;margin-top:14px"><button type="button" class="btn go" data-do="print">Print or save as PDF</button><button type="button" class="btn" data-do="csv">Download spreadsheet (CSV)</button></div>
+  ${home.manual ? '' : `<h3>Links</h3><p class="why" style="margin-top:0">The second link carries your answers inside it, including anything about health, age or income. Send it only to someone you want to see them.</p>
+  <div class="nav" style="justify-content:flex-start;margin-top:0"><button type="button" class="btn" data-do="linkHome">Copy a link to this home</button><button type="button" class="btn" data-do="linkAll">Copy a link with my answers</button></div>`}
+  <p id="shareMsg" class="why" role="status"></p><input type="text" id="shareUrl" readonly hidden aria-label="Link">`;
+
+// ── Saving and sharing ─────────────────────────────────────────────────────
+function csv() {
+  const r = result(), f = r.first, cell = (v) => { let s = String(v ?? ''); if (/^[=+@\t\r]/.test(s) || /^-(?!\$?[\d.])/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; };
+  const out = [['Adams, Cameron & Co., Realtors', 'https://www.adamscameron.com'], ['Property Tax & Homestead Calculator', new Date().toLocaleDateString('en-US')], ['Home', [home.address, home.city, home.zip].filter(Boolean).join(', ')], [`Estimated ${f.year} tax`, f.total.toFixed(2)], ['Likely range', Math.min(r.low, r.high).toFixed(2), Math.max(r.low, r.high).toFixed(2)], [],
+    ['Step', 'Value', 'Kind', 'How we got it', 'Law', 'Source'], ...trail(r).map((w) => [w.label, w.value.replace('−', '-'), w.kind, w.how, w.rule, w.url]), [],
+    ['Tax', 'Rate per $1,000', 'Assessed value', 'Taxable value', 'Tax'], ...f.levies.map((l) => [l.name, l.rate, l.av, l.taxable, l.tax]), ['Special assessments', '', '', '', f.nonAdValorem], ['Total', '', '', '', f.total], [],
+    ['Year', 'Market value', 'Assessed value (school)', 'Assessed value (other)', 'Tax'], ...r.years.map((y) => [y.year, y.jv, y.avSchool, y.avOther, y.total]), [],
+    ['Rates', home.rates.asOf], ['Rules version', R.version], ['Assumptions', `Home values ${(market() * 100).toFixed(1)}% a year, inflation ${(inflation() * 100).toFixed(1)}% a year`], ['An estimate, not a guarantee. The county property appraiser decides eligibility and values. Not the estimate required on listings by s. 689.261, F.S.']];
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + out.map((row) => row.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
+  a.download = `Property tax estimate - ${home.address.replace(/[^\w #-]/g, '')}.csv`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const PAGE = 'https://johnadams.org/property-tax.html';
+const pack = (o) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unpack = (s) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
+// The part after # never leaves the browser, so answers in a link don't reach any server
+async function copyLink(all) {
+  const url = `${PAGE}#e=${pack({ h: { county: home.county, key: home.key }, ...(all ? { A } : {}) })}`, box = $('shareUrl');
+  box.hidden = false; box.value = url;
+  try { await navigator.clipboard.writeText(url); $('shareMsg').textContent = 'Link copied.'; } catch { box.select(); $('shareMsg').textContent = 'Copy the link below.'; }
+}
+// Answers from a link or a saved visit are only ever plain text and numbers
+function clean(x, depth = 0) {
+  if (Array.isArray(x)) return depth < 3 ? x.slice(0, 4).map((v) => clean(v, depth + 1)) : [];
+  if (x && typeof x === 'object') return depth < 3 ? Object.fromEntries(Object.entries(x).filter(([k]) => /^[a-zA-Z0-9]{1,24}$/.test(k)).slice(0, 40).map(([k, v]) => [k, clean(v, depth + 1)])) : {};
+  return typeof x === 'string' ? x.slice(0, 120) : typeof x === 'number' || typeof x === 'boolean' ? x : null;
+}
+function takeAnswers(a) { const c = clean(a) || {}; A = { ...fresh(), ...c, owners: Array.isArray(c.owners) && c.owners.length ? c.owners.map((o) => (o && typeof o === 'object' ? o : {})) : [{}] }; if (!['solo', 'married', 'others'].includes(A.ownership)) A.ownership = 'solo'; if (A.port && typeof A.port !== 'object') A.port = {}; }
+
+// ── Events ─────────────────────────────────────────────────────────────────
+async function search(text) {
+  A.address = text; msg = ''; list = null; if (!text.trim()) { msg = 'Enter the street address.'; return render(); }
+  busy = true; render();
+  try {
+    const r = await findHomes(text); busy = false;
+    if (r.homes.length === 1 && r.status === 'match') return openHome(r.homes[0]);
+    list = r.homes.length ? r.homes : null; msg = r.message || (list ? 'Which one is it?' : 'We couldn\'t find that address.');
+  } catch (e) { busy = false; msg = e.message; }
+  render();
+}
+async function openHome(x) {
+  busy = true; msg = ''; render();
+  try { home = await getHome(x.county, x.key); A = { ...fresh(), address: A.address, changes: home.landOnly ? 'new' : undefined, hasHomestead: home.homestead ? 'yes' : 'no' }; list = null; at = 'situation'; tab = 'estimate'; counted = false; priorList = null; priorMsg = ''; }
+  catch (e) { msg = e.message; }
+  busy = false; render(true);
+}
+function openManual() {
+  const a = areas[Number($('area').value)], v = num($('manualValue').value);
+  if (!(v > 0)) { $('manualValue').focus(); return; }
+  setManual(a, v); A = fresh(); at = 'situation'; tab = 'estimate'; counted = false; render(true);
+}
+function setManual(a, v) { home = { manual: true, county: a.county, address: a.area === 'Unincorporated' ? `A home in ${a.county} County` : `A home in ${a.area}`, justValue: v, rates: a, trend: null, rollYear: null, assessedValue: null }; }
+function go(dir) {
+  const qs = visible(), i = qs.findIndex((q) => q.id === at);
+  if (dir === 'restart') { home = null; A = fresh(); list = null; msg = ''; at = 'home'; try { history.replaceState(null, '', location.pathname + location.search); sessionStorage.removeItem('ptax'); } catch { /* frame */ } return render(true); }
+  if (dir === 'edit') { at = qs[0].id; return render(true); }
+  if (dir === 'back') { at = i <= 0 ? 'home' : qs[i - 1].id; return render(true); }
+  if (at === 'situation' && !A.situation) A.situation = 'buying';
+  if (at === 'timing' && !A.timing) A.timing = 'now';
+  if (at === 'owners') A.ownersSet = true;
+  at = i + 1 < qs.length ? visible()[i + 1].id : 'result'; render(true);
+}
+function set(key, v, o) {
+  if (o != null) { A.owners[o][key] = v; return; }
+  if (key.startsWith('port.')) { (A.port || (A.port = {}))[key.slice(5)] = v; if (key === 'port.shared' && v === 'no') { A.port.owners = A.port.moving = ''; } return; }
+  if (key === 'ownership') { A.ownership = v; A.ownersSet = true; const n = v === 'solo' ? 1 : Math.max(2, v === 'married' ? 2 : A.owners.length); A.owners = Array.from({ length: n }, (_, i) => A.owners[i] || {}); if (v === 'married') A.owners.forEach((x) => { delete x.widow; delete x.survivingSpouse; }); return; }
+  if (key === 'living') { const n = Number(v); A.owners = Array.from({ length: n }, (_, i) => A.owners[i] || {}); return; }
+  A[key] = v;
+}
+document.addEventListener('click', async (ev) => {
+  const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (d.home) return openHome(list[Number(d.home)]);
+  if (b.id === 'manual') { try { areas = (await api('/areas')).areas; } catch (e) { msg = e.message; } return render(); }
+  if (b.id === 'manualGo') return openManual();
+  if (b.id === 'sideBtn') { sideOpen = !sideOpen; return side(true); }
+  if (b.id === 'priorGo') return priorSearch();
+  if (d.prior) return priorPick(priorList[Number(d.prior)]);
+  if (d.tab) { tab = d.tab; return render(); }
+  if (d.go) return go(d.go);
+  if (d.do === 'print') return window.print();
+  if (d.do === 'csv') return csv();
+  if (d.do === 'linkHome') return copyLink(false);
+  if (d.do === 'linkAll') return copyLink(true);
+  if (d.set) {
+    set(d.set, d.v, d.o != null ? Number(d.o) : null);
+    const q = QUESTIONS.find((x) => x.id === at);
+    const simple = q && (q.auto || (A.owners.length === 1 && d.set === q.id && !(d.v === 'yes' && ['blind', 'disabled', 'veteran', 'deployed', 'senior'].includes(q.id)) && ['widow', 'blind', 'disabled', 'veteran', 'survivingSpouse', 'firstResponder', 'deployed', 'senior'].includes(q.id)) || (q.id === 'portable' && d.set === 'portable' && d.v !== 'yes') || (q.id === 'owners' && d.set === 'ownership' && d.v !== 'others'));
+    render();
+    const again = [...document.querySelectorAll('[data-set]')].find((x) => x.dataset.set === d.set && x.dataset.v === d.v && x.dataset.o === d.o); if (again) again.focus({ preventScroll: true });
+    if (simple) { const was = at; setTimeout(() => { if (at === was) go('next'); }, 260); }
+  }
+});
+document.addEventListener('submit', (ev) => { if (ev.target.id === 'findForm') { ev.preventDefault(); search($('addr').value); } });
+document.addEventListener('keydown', (ev) => { if (ev.key !== 'Enter') return; if (ev.target.id === 'priorAddr') { ev.preventDefault(); priorSearch(); } else if (ev.target.id === 'manualValue') openManual(); else if (ev.target.dataset.in && at !== 'home') { if (at === 'result') ev.target.blur(); else go('next'); } });
+// Typing updates the totals without redrawing the box being typed in
+document.addEventListener('input', (ev) => {
+  const k = ev.target.dataset && ev.target.dataset.in; if (!k) return;
+  const raw = ev.target.value, v = ['market', 'inflation'].includes(k) ? raw.replace(/[^\d.-]/g, '') : raw.replace(/[^\d.]/g, '');
+  set(k, k === 'rating' ? String(Math.min(100, num(v)) || '') : v, ev.target.dataset.o != null ? Number(ev.target.dataset.o) : null);
+  if (at !== 'result' && home) side(true);
+  const w = $('worth'), q = QUESTIONS.find((x) => x.id === at); if (w && q) w.outerHTML = worth(q);
+  const pn = $('portNote'); if (pn) pn.outerHTML = portNote();
+  save();
+});
+document.addEventListener('change', (ev) => {
+  const k = ev.target.dataset && ev.target.dataset.in; if (!k) return;
+  // After this event, so a click on Next isn't lost to the redraw
+  setTimeout(() => { if (['assessments', 'market', 'inflation'].includes(k) && at === 'result') render(); else if (ev.target.classList.contains('money') && !['rating', 'deployedDays', 'titleCount'].includes(k) && ev.target.isConnected) ev.target.value = num(ev.target.value) ? usd(num(ev.target.value)) : ''; }, 150);
+});
+async function priorSearch() {
+  const t = $('priorAddr').value; A.port.address = t; priorList = null; priorMsg = ''; if (!t.trim()) return;
+  $('priorGo').disabled = true; $('priorGo').textContent = 'Looking…';
+  try { const r = await findHomes(t); if (r.homes.length === 1 && r.status === 'match') return priorPick(r.homes[0]); priorList = r.homes.length ? r.homes : null; priorMsg = r.message || 'Which one is it?'; if (!priorList) priorMsg += ' You can enter its values below.'; }
+  catch (e) { priorMsg = e.message; }
+  render();
+}
+async function priorPick(x) {
+  try {
+    const p = await getHome(x.county, x.key);
+    Object.assign(A.port, { address: `${p.address}, ${p.city}`, jv: p.justValue, av: p.assessedValue || '', otherCounty: p.county !== home.county });
+    priorList = []; priorMsg = `Filled in from the ${p.rollYear || 'current'} tax roll.${p.homestead ? '' : ' That home has no homestead exemption now, so if you moved out earlier, use the values from your last tax notice there.'}`;
+  } catch (e) { priorList = null; priorMsg = e.message; }
+  render();
+}
+
+// ── Start ──────────────────────────────────────────────────────────────────
+(async function () {
+  // Staff opening it from the Workshop get a way back; visitors and frames don't
+  try { if (window.top === window.self && localStorage.getItem('ac_user_email')) { $('toTools').hidden = false; $('toFeedback').hidden = false; } } catch { /* storage blocked */ }
+  try {
+    await new Promise((ok, no) => { const s = document.createElement('script'); s.src = API + '/engine.js'; s.onload = ok; s.onerror = no; document.head.append(s); });
+    R = await api('/rules');
+  } catch { $('screen').innerHTML = '<div class="card"><h2>The calculator isn\'t answering right now</h2><p class="why">Please try again in a few minutes.</p></div>'; return; }
+  let saved = null, linked = false;
+  try { const m = /[#&]e=([\w-]+)/.exec(location.hash); if (m) { saved = unpack(m[1]); linked = true; } } catch { /* a cut-off link */ }
+  if (!saved) { try { saved = JSON.parse(keep.get('ptax') || 'null'); } catch { saved = null; } }
+  if (saved && saved.h) {
+    try {
+      if (saved.h.manual) { areas = (await api('/areas')).areas; const a = areas.find((x) => x.district === saved.h.manual && x.county === saved.h.county); if (a) setManual(a, num(saved.h.v)); }
+      else home = await getHome(saved.h.county, saved.h.key);
+      if (home && saved.A) { takeAnswers(saved.A); at = linked ? 'result' : QUESTIONS.some((q) => q.id === saved.at) || saved.at === 'result' ? saved.at : 'situation'; }
+      else if (home) { A = { ...fresh(), changes: home.landOnly ? 'new' : undefined, hasHomestead: home.homestead ? 'yes' : 'no' }; at = 'situation'; }
+    } catch { home = null; at = 'home'; }
+  }
+  if (!home) at = 'home';
+  render();
+})();
+</script>
+<script>try{fetch('https://mls-proxy-975684028597.us-east1.run.app/log/visit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tool:'Property Tax & Homestead Calculator',email:(function(){try{return localStorage.getItem('ac_user_email')||''}catch(e){return ''}})()})}).catch(()=>{});}catch(e){}</script>
+</body>
+</html>

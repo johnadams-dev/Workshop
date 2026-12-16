@@ -300,7 +300,24 @@ Every amount, cap, income limit, millage rate and schedule lives in versioned da
 - [x] **Income limits.** The 2026 limits are in the Exemption catalog. The 2027 limits do not exist yet.
 - [x] **Legal review of listing-page wording.** Not needed for launch, because the tool is not going on listing pages.
 
+**Built Dec 15, 2026. Test results:**
+
+- **Starting value,** 8,881 Volusia single-family sales in 2025: the prior value was off by a median of 6.2%; the sale price was 17.6% too high. This replaces the 20-sale sample above. The 5% target is narrowly missed, so the estimate shows a range of about 6% either way on the value. Flagler could not be tested, because its 2025 values were not found.
+- **New homes** (1,886 sales at 2.2 or more times the prior value) had only the lot on the prior roll. Their next value was about 85% of the price, so a new home starts from 85% of its price instead of the county's old value.
+- **Taxable values,** certified 2026 rolls: 137,223 of 137,268 Volusia homesteads and 39,941 of 39,959 in Flagler matched exactly. 14,410 and 3,785 homesteads with a partial share or other exemption codes were set aside.
+- **Tax rates** add up to the state's total in all 24 Volusia and 99 Flagler districts.
+
+**What differs from this spec:**
+
+- Renovation is asked of the visitor. MLS remarks are not read, because the page is public.
+- The tool also works for someone who already owns the home.
+- The tables are `ptax_rules` (all amounts in one versioned row), `ptax_levies`, `ptax_districts` and `ptax_trends`. No parcels are stored; each home is read live.
+- The math runs in the visitor's browser, so their answers never reach us.
+
 **Still to do before launch:**
+
+- [ ] Ask the Flagler County Property Appraiser about Amendment 3. Its working 2027 roll appears to keep the old $25,000–$50,000 band taxable; the calculator follows the amendment's text, a flat $150,000.
+- [ ] Get Flagler's 2025 values, for a yearly trend there.
 
 - [ ] Confirm the Flagler rows marked "parcel data" or "Not confirmed" with the Flagler County Property Appraiser.
 - [ ] Load the official 2027 income limits when DOR publishes them (its 2026 table is dated January 2026).
