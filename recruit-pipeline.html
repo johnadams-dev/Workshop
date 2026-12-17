@@ -373,7 +373,7 @@ async function openProspect(id, focusLog) {
   try {
     const [d] = await Promise.all([Auth.api(`/recruit-pipeline/prospects/${id}`),
       TEXTCFG ? null : Auth.api('/recruit-pipeline/texts/config').then(c => { TEXTCFG = c; }).catch(() => {})]);
-    CURRENT = d.prospect;
+    CURRENT = d.prospect; TEXT_LIMITS = d.textLimits || null;
     drawDrawer(d);
     if (focusLog === 'household') { const b = document.getElementById('hh-box'); b?.scrollIntoView({ block: 'start' }); if (b) { b.style.outline = "2px solid var(--ws-purple)"; setTimeout(() => { b.style.outline = ''; }, 1600); } }
     else if (focusLog === 'text') { const b = document.getElementById('text-box'); b?.scrollIntoView({ block: 'start' }); document.getElementById('tx-body')?.focus(); }
@@ -458,6 +458,7 @@ const chipVal = id => document.querySelector(`#${id} .chip.on`)?.dataset.v || nu
 let TEXTCFG = null;
 const meFirst = () => String(ME?.name || '').split(/\s+/)[0];
 function fillText(key, p) {
+  if (!key) return '';   // "Write my own"
   const t = TEXTCFG?.templates?.[key]?.text || '';
   const f = { first_name: p.first_name || 'there', full_name: p.full_name || '', office_phrase: String(p.office_phrase || 'nearby').replace(/[.!]+$/, ''),
     sender_first: meFirst(), sender_name: ME?.name || '' };
@@ -477,6 +478,31 @@ function textStatus(t) {
   if (o === 'delivered') return '<span class="st-ok">✓ Delivered</span>';
   return '<span class="st-ok">Sent — no delivery report yet</span>';
 }
+// How many more texts may go now (John Adams, 2026-12-17; rules in recruit/texts.js): in a
+// conversation (they texted us in the last 24 hours) as many as needed, but at most 2 in a
+// row before they answer; otherwise 1 template text and 3 texts in all a day.
+let TEXT_LIMITS = null;
+function limitLine(L) {
+  if (!L) return '';
+  if (L.inConversation) return L.inARowLeft
+    ? `💬 You're in a conversation: no daily limit. ${L.inARowLeft === 1 ? '1 more text' : `${L.inARowLeft} more texts`} before they reply.`
+    : `💬 You've sent ${TEXTCFG.maxInARow || 2} texts since they last replied. Wait for them to answer.`;
+  if (!L.anyLeft) return `No more texts today: ${TEXTCFG.maxPerDay} sent in the last 24 hours. A reply from them opens the conversation.`;
+  return `${L.anyLeft} of ${TEXTCFG.maxPerDay} texts left today; ${L.templatesLeft ? '1 template text' : 'no template texts (write your own)'}. Once they text back, there's no daily limit.`;
+}
+// Why Send is turned off for the chosen kind of text, or ''
+function sendBlock(L, template) {
+  if (!L) return '';
+  if (L.inConversation) return L.inARowLeft ? '' : 'Wait for them to reply.';
+  if (!L.anyLeft) return 'No more texts today.';
+  return template && !L.templatesLeft ? 'One template text a day: choose "Write my own".' : '';
+}
+function updateSendState() {
+  const btn = document.getElementById('tx-send'), why = document.getElementById('tx-block');
+  if (!btn) return;
+  const reason = sendBlock(TEXT_LIMITS, chipVal('tx-tpl'));
+  btn.disabled = !!reason; why.textContent = reason; why.hidden = !reason;
+}
 const offBanner = reason => `<div class="texting-off"><b>🚫 Texting is NOT live — nothing will be sent.</b>${esc(reason || '')}</div>`;
 function textBoxHtml(p, touches) {
   const thread = touches.filter(t => t.channel === 'text').slice(0, 30).reverse();
@@ -484,29 +510,33 @@ function textBoxHtml(p, touches) {
   const off = !TEXTCFG || !TEXTCFG.ready;
   const why = !TEXTCFG ? 'Loading…' : off ? null : !p.phone_e164 ? 'No mobile number on file.'
     : p.sms_opted_out_at ? 'They replied STOP — no more texts.' : p.do_not_contact ? 'Marked do not contact.' : null;
-  const key = suggestKey(p, sent);
+  const L = TEXT_LIMITS;
+  // In a conversation, or with no template text left today, start from a blank message
+  const key = L && (L.inConversation || !L.templatesLeft) ? '' : suggestKey(p, sent);
   return `<div class="box" id="text-box"><h3>Texts</h3>
     ${TEXTCFG && off ? offBanner(TEXTCFG.notReadyReason) : ''}
     ${thread.length ? `<div class="thread">${thread.map(t => `<div class="bubble ${t.direction === 'in' ? 'in' : 'out'}">${esc(t.body || '')}<div class="when">${fmtWhen(t.at)}${t.direction === 'out' ? ` · ${textStatus(t)}` : ''}</div></div>`).join('')}</div>` : '<p class="small muted" style="margin-bottom:6px">No texts yet.</p>'}
     ${off ? '' : why ? `<p class="small muted">${esc(why)}</p>` : `
-      <div class="chips" id="tx-tpl">${Object.entries(TEXTCFG.templates).map(([k, t]) => `<button class="chip ${k === key ? 'on' : ''}" data-v="${k}">${esc(t.label)}</button>`).join('')}</div>
+      <p class="small" style="margin:0 0 6px">${esc(limitLine(L))}</p>
+      <div class="chips" id="tx-tpl"><button class="chip ${key === '' ? 'on' : ''}" data-v="">✏️ Write my own</button>${Object.entries(TEXTCFG.templates).map(([k, t]) => `<button class="chip ${k === key ? 'on' : ''}" data-v="${k}">${esc(t.label)}</button>`).join('')}</div>
       <textarea id="tx-body" rows="4" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:7px">${esc(fillText(key, p))}</textarea>
-      <div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap"><button class="btn primary sm" onclick="sendOneText()">Send text</button>
-        <span class="small muted"><span id="tx-len"></span>${sent ? '' : ` · "${esc(TEXTCFG.footer)}" is added to a first text`} · 8 am–8 pm Eastern, ${TEXTCFG.maxPerDay} a day at most</span></div>`}
+      <div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap"><button class="btn primary sm" id="tx-send" onclick="sendOneText()">Send text</button>
+        <span class="small" id="tx-block" style="color:#B42318" hidden></span>
+        <span class="small muted"><span id="tx-len"></span>${sent ? '' : ` · "${esc(TEXTCFG.footer)}" is added to a first text`} · 8 am–8 pm Eastern</span></div>`}
   </div>`;
 }
 function wireTextBox(p) {
   const tpl = document.getElementById('tx-tpl'); if (!tpl) return;
   const body = document.getElementById('tx-body'), len = document.getElementById('tx-len');
   const upd = () => { len.textContent = `${body.value.length} characters`; };
-  tpl.onclick = e => { const b = e.target.closest('.chip'); if (!b) return; tpl.querySelectorAll('.chip').forEach(c => c.classList.remove('on')); b.classList.add('on'); body.value = fillText(b.dataset.v, p); upd(); };
-  body.oninput = upd; upd();
+  tpl.onclick = e => { const b = e.target.closest('.chip'); if (!b) return; tpl.querySelectorAll('.chip').forEach(c => c.classList.remove('on')); b.classList.add('on'); body.value = fillText(b.dataset.v, p); upd(); updateSendState(); if (!b.dataset.v) body.focus(); };
+  body.oninput = upd; upd(); updateSendState();
 }
 async function sendOneText() {
   const body = document.getElementById('tx-body').value.trim();
   if (!body) return toast('Write the message first.');
   try {
-    await Auth.api(`/recruit-pipeline/prospects/${CURRENT.id}/text`, { method: 'POST', body: { body, template: chipVal('tx-tpl') } });
+    await Auth.api(`/recruit-pipeline/prospects/${CURRENT.id}/text`, { method: 'POST', body: { body, template: chipVal('tx-tpl') || null } });
     toast('Text sent'); afterChange();
   } catch (e) { toast(e.message); }
 }
@@ -523,7 +553,7 @@ async function renderTexts() {
         <div class="control"><label for="tx-owner">Whose</label><select id="tx-owner" onchange="TEXTS_OWNER=this.value;renderTexts()">
           <option value="mine" ${TEXTS_OWNER === 'mine' ? 'selected' : ''}>Mine</option><option value="" ${TEXTS_OWNER === '' ? 'selected' : ''}>Everyone's</option>
           ${OWNERS.map(o => `<option value="${o.id}" ${TEXTS_OWNER === String(o.id) ? 'selected' : ''}>${esc(ownerName(o))}</option>`).join('')}</select></div>
-        <span class="grow small muted">Each text goes to one person and is read before it's sent. 8 am–8 pm Eastern, at most ${TEXTCFG.maxPerDay} a day to one person; STOP is always honored.</span>
+        <span class="grow small muted">Each text goes to one person and is read before it's sent. 8 am–8 pm Eastern; one template text a day to a person, with no daily limit once they're texting back; STOP is always honored.</span>
       </div>
       ${!d.config.ready ? offBanner(d.config.notReadyReason + ' You can still see who\'s due and read replies; to reach someone now, call them.') : ''}
       <div class="box"><h3>Waiting for a reply from us (${unanswered.length})</h3>
@@ -534,7 +564,7 @@ async function renderTexts() {
       <div class="box"><h3>Due today (${d.due.length})</h3>
         ${d.due.length ? `<p class="small muted" style="margin-bottom:8px">A draft for each person from the suggested template — change any of them, untick anyone you'd rather call, then send.</p>
           ${d.due.map(p => `<div class="card" style="margin-bottom:6px;align-items:stretch">
-            <div style="padding-top:4px"><input type="checkbox" class="tx-pick" data-id="${p.id}" ${p.texts_today >= TEXTCFG.maxPerDay ? 'disabled' : 'checked'}></div>
+            <div style="padding-top:4px"><input type="checkbox" class="tx-pick" data-id="${p.id}" ${p.texts_today >= TEXTCFG.maxPerDay || p.templates_today >= 1 ? 'disabled' : 'checked'}></div>
             <div class="who" style="cursor:default"><div class="name"><a href="#" onclick="openProspect(${p.id}, 'text');return false">${esc(p.full_name)}</a> ${p.hot ? '<span class="tag hot">Hot</span>' : ''}</div>
               <div class="meta">${esc(p.next_action || '')} · ${fmtPhone(p.phone_e164)}${p.texts_sent ? ` · ${p.texts_sent} sent before${p.texts_unanswered ? ` (${p.texts_unanswered} of 3 without a reply)` : ''}` : ' · first text'}${p.owner_name ? ` · ${esc(p.owner_name)}` : ''}</div>
               <select class="tx-tpl-pick" data-id="${p.id}" style="margin:6px 0;padding:4px;border:1px solid var(--border);border-radius:6px">${Object.entries(TEXTCFG.templates).map(([k, t]) => `<option value="${k}" ${k === p.suggested ? 'selected' : ''}>${esc(t.label)}${(p.templates_used || []).includes(k) ? ' (already sent)' : ''}</option>`).join('')}</select>
