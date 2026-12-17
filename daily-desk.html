@@ -7141,6 +7141,9 @@ function adminItemFieldsHtml(item) {
       <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text-muted);">
         <input type="checkbox" class="ai-active" ${item.is_active !== false ? 'checked' : ''}> Active
       </label>
+      <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text-muted); margin-top:4px;" title="Vacant land and commercial deals don't get this step (2026-12-17)">
+        <input type="checkbox" class="ai-skip-land" ${item.skip_land_commercial ? 'checked' : ''}> Not for vacant land or commercial
+      </label>
     </div>`;
 }
 
@@ -7244,7 +7247,7 @@ function adminRenderTemplateDetail(t) {
     return `
       <tr class="clickable" onclick="adminToggleItem(${item.id})" style="${item.is_active === false ? 'opacity:.55;' : ''}${open ? 'background:var(--ink-light);' : ''}">
         <td style="color:var(--text-muted); width:1%;">${item.sort_order ?? ''}</td>
-        <td>${escapeHtml(item.title)}${item.is_active === false ? ' <span class="chip chip-neutral">Inactive</span>' : ''}</td>
+        <td>${escapeHtml(item.title)}${item.is_active === false ? ' <span class="chip chip-neutral">Inactive</span>' : ''}${item.skip_land_commercial ? ' <span class="chip chip-neutral" title="Not given to vacant land or commercial deals">Not for land/commercial</span>' : ''}</td>
         <td>${escapeHtml(ADMIN_RESPONSIBLE_LABELS[item.responsible_party] || 'Office Coordinator')}</td>
         <td>${escapeHtml(ADMIN_REQUIREMENT_LABELS[item.requirement_type] || item.requirement_type || '')}</td>
         <td>${adminToolCellHtml(item)}</td>
@@ -7327,6 +7330,7 @@ function adminReadItemFields(container) {
     ...tool,
     responsible_party: container.querySelector('.ai-responsible-party').value,
     is_active: container.querySelector('.ai-active').checked,
+    skip_land_commercial: container.querySelector('.ai-skip-land').checked,
   };
 }
 

@@ -235,6 +235,10 @@
       display: inline-block; margin-bottom: .6rem;
     }
     .txn-status.under_contract { background: rgba(201,168,76,.15); color: var(--gold); }
+    /* Which side the agent is on (2026-12-17): their listing, their buyer's contract, or both */
+    .txn-sides { display: flex; flex-wrap: wrap; gap: .3rem; margin-bottom: .6rem; }
+    .txn-side { font-size: .7rem; font-weight: 600; padding: .14rem .5rem; border-radius: 100px; background: rgba(27,58,92,.08); color: #1B3A5C; }
+    .txn-side b { font-weight: 700; }
     .txn-progress-bar { display: flex; height: 5px; border-radius: 3px; background: var(--cream-dark); overflow: hidden; margin-bottom: .4rem; }
     .txn-progress-fill { height: 100%; background: var(--green); }
     .txn-progress-fill.bypassed { background: var(--gold); }
@@ -1409,6 +1413,7 @@ function renderKeyDates(list) {
   </div>`;
 }
 
+
 // ── Open houses (open-house-routes.js) ──────────────────────────────────────
 // A one-line status and next action per listing card, and the open houses
 // this agent is hosting with the next step.
@@ -1483,6 +1488,19 @@ function toolsForTransaction(t) {
   return tools;
 }
 
+// Which side this agent (or, for a team leader, the teammate) is on, each with the deal's
+// status there (John Adams, 2026-12-17). Both sides on an in-house deal: two chips.
+const STATUS_WORDS = { coming_soon: 'Coming soon', active_listing: 'Active', under_contract: 'Under contract' };
+function txnSidesHtml(t) {
+  const sides = t.my_sides || [];
+  const status = STATUS_WORDS[t.status] || String(t.status || '').replace(/_/g, ' ');
+  const chips = [];
+  if (sides.includes('seller')) chips.push(`<span class="txn-side">🏡 Listing · <b>${escapeHtml(status)}</b></span>`);
+  if (sides.includes('buyer')) chips.push(`<span class="txn-side">🤝 Contract (buyer) · <b>${escapeHtml(status)}</b></span>`);
+  if (!chips.length) chips.push(`<span class="txn-status ${escapeHtml(t.status)}">${escapeHtml(status)}</span>`);
+  return `<div class="txn-sides">${chips.join('')}${sides.length === 2 ? '<span class="txn-side" title="You represent both the seller and the buyer">Both sides</span>' : ''}</div>`;
+}
+
 function renderTransactionsSection(transactions, checklist) {
   // Cached for the modal to read from without a re-fetch when a card is clicked.
   S.txnById = {};
@@ -1507,7 +1525,7 @@ function renderTransactionsSection(transactions, checklist) {
       ${agentPending ? `<span class="txn-pending-badge">${agentPending} pending</span>` : ''}
       <div class="txn-address">${escapeHtml(t.property_address)}</div>
       ${t.is_own === false ? `<div class="txn-team">Team · ${escapeHtml(t.teammate_names || 'teammate')}</div>` : ''}
-      <span class="txn-status ${escapeHtml(t.status)}">${escapeHtml(t.status.replace(/_/g, ' '))}</span>
+      ${txnSidesHtml(t)}
       ${total ? `
         <div class="txn-progress-bar">
           <div class="txn-progress-fill" style="width:${completedPct}%"></div>
