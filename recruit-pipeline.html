@@ -66,6 +66,13 @@ h1{font-size:20px;color:var(--navy);margin-bottom:4px}
 .tag.stage-joined{background:var(--green);color:#fff}
 /* Experienced agents (2026-11-23): licensed, usually at another brokerage — among the most valuable recruits */
 .tag.exp{background:var(--gold);color:var(--navy)}
+.tag.warm{background:var(--ws-amber-bg);color:var(--ws-amber)} .tag.nocamp{background:var(--ws-surface-2, #eef0f4);color:var(--muted)}
+.lead-pick{display:inline-flex;border:1px solid var(--border);border-radius:7px;overflow:hidden}
+.lead-pick button{border:0;background:none;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer;color:var(--muted)}
+.lead-pick button.on[data-v="hot"]{background:var(--ws-red-bg);color:var(--red);font-weight:600}
+.lead-pick button.on[data-v="warm"]{background:var(--ws-amber-bg);color:var(--ws-amber);font-weight:600}
+.lead-pick button.on[data-v="none"]{background:var(--ws-surface-2, #eef0f4);color:var(--text);font-weight:600}
+.card.done{opacity:.6}
 .card.exp{border-left:4px solid var(--gold)}
 .tile.exp{border-color:var(--gold);background:var(--ws-amber-bg)} .tile.exp .n{color:var(--ws-gold-dark)}
 .head-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -175,9 +182,22 @@ const ownerName = o => `${o.last_name}, ${o.first_name}`;
 function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 2600); }
 const stageTag = p => `<span class="tag stage-${p.stage}">${esc(SUMMARY?.labels?.[p.stage] || p.stage)}</span>`;
 const isExp = p => p.kind === 'experienced';
+// Hot, Warm or neither (John Adams, 2026-12-17): one choice. Hot: contact every day (it ends after
+// 3 tries on different days with no conversation). Warm: look every day, touch every week.
+const LEAD_HELP = { hot: 'Contact every day. Ends after 3 tries on different days with no conversation.', warm: 'Look at them every day; a touch at least once a week.', none: 'The regular campaign, if they\'re in it.' };
+const leadOf = p => p.hot ? 'hot' : p.warm ? 'warm' : 'none';
+const leadPick = (id, v) => `<div class="lead-pick" id="${id}" role="group" aria-label="Lead">${[['hot', 'Hot'], ['warm', 'Warm'], ['none', 'Neither']].map(([k, l]) =>
+  `<button type="button" data-v="${k}" class="${v === k ? 'on' : ''}" aria-pressed="${v === k}" title="${esc(LEAD_HELP[k])}">${l}</button>`).join('')}</div>`;
+function wireLeadPick(id, onChange) {
+  const el = document.getElementById(id); if (!el) return;
+  el.onclick = e => { const b = e.target.closest('button'); if (!b) return; el.querySelectorAll('button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); onChange && onChange(b.dataset.v); };
+}
+const leadVal = id => document.querySelector(`#${id} button.on`)?.dataset.v || 'none';
+
 // Recruiting Prep, with their name already in its MLS search
 const prepUrl = p => `recruit-prep.html?name=${encodeURIComponent(p.full_name || '')}`;
-const tagsFor = p => [isExp(p) ? '<span class="tag exp">★ Experienced</span>' : '', p.hot ? '<span class="tag hot">Hot</span>' : '',
+const tagsFor = p => [isExp(p) ? '<span class="tag exp">★ Experienced</span>' : '', p.hot ? '<span class="tag hot">Hot</span>' : '', p.warm ? '<span class="tag warm">Warm</span>' : '',
+  p.in_campaign === false && !p.hot && !p.warm ? '<span class="tag nocamp" title="Not in the scheduled text and mail campaign">No campaign</span>' : '',
   p.household_others ? `<span class="tag hh" role="button" tabindex="0" title="Shares an address or phone with ${p.household_others} other prospect(s); click to see who" onclick="event.stopPropagation();openProspect(${p.id}, 'household')">Household +${p.household_others}</span>` : '',
   ...(p.flags || []).map(f => `<span class="tag warn">${esc(FLAG_LABELS[f] || f)}</span>`)].join('');
 
@@ -231,18 +251,19 @@ async function renderToday() {
     const d = await Auth.api(`/recruit-pipeline/today${TODAY_OWNER ? `?owner=${TODAY_OWNER}` : ''}`);
     const el = document.getElementById('today-list');
     const mine = TODAY_OWNER === 'mine';
-    const unreached = d.unreached || [];
-    // The tile counts what's listed below, for the same "Whose" choice (it showed everyone's
-    // 62 above a list of "Mine": John Adams, 2026-12-02).
+    // Hot: everyone, every day; Warm: everyone, a touch each week (John Adams, 2026-12-17)
+    const hot = d.hot || [], warm = d.warm || [];
+    const hotLeft = hot.filter(p => !p.contacted_today), warmDue = warm.filter(p => p.touch_due);
+    // The tile counts what still needs doing below, for the same "Whose" choice
     const tile = document.querySelector('.tile.due');
     if (tile) {
       const o = TODAY_OWNER && !mine ? OWNERS.find(x => String(x.id) === TODAY_OWNER) : null;
       const whose = mine ? 'yours' : o ? `${o.first_name} ${o.last_name}` : 'everyone';
-      tile.querySelector('.n').textContent = unreached.length + d.prospects.length;
-      tile.querySelector('.l').textContent = `Due today or overdue · ${whose}`;
+      tile.querySelector('.n').textContent = hotLeft.length + warmDue.length + d.prospects.length;
+      tile.querySelector('.l').textContent = `To do today · ${whose}`;
     }
-    const card = (p, line1) => `
-      <div class="card${isExp(p) ? ' exp' : ''}">
+    const card = (p, line1, extra = '') => `
+      <div class="card${isExp(p) ? ' exp' : ''}${extra}">
         <div class="who" onclick="openProspect(${p.id})">
           <div class="name">${esc(p.full_name)} ${stageTag(p)}${tagsFor(p)}</div>
           ${isExp(p) ? expLine(p) : ''}
@@ -256,21 +277,21 @@ async function renderToday() {
           <button class="btn sm" onclick="openProspect(${p.id}, true)">Log contact</button>
         </div>
       </div>`;
-    // Not reached yet: website sign-ups and Hot prospects nobody has talked with (see the server's CONNECTED_SQL).
-    const tried = p => {
-      const parts = [p.calls_out && `${p.calls_out} call${p.calls_out === 1 ? '' : 's'}`, p.texts_out && `${p.texts_out} text${p.texts_out === 1 ? '' : 's'}`].filter(Boolean);
-      return parts.length ? `Tried ${parts.join(' and ')}, no conversation yet` : '<strong>Not called or texted yet</strong>';
-    };
-    const since = p => `${p.source === 'website' ? 'Signed up on the website' : 'Hot'} · in the pipeline since ${fmtDate(String(p.created_at).slice(0, 10))}`;
-    const unreachedHtml = unreached.length ? `<div class="box"><h3>Not reached yet (${unreached.length})</h3>
-        <div class="small muted" style="margin-bottom:8px">Website sign-ups and Hot prospects nobody has had a conversation with: no answered call, no text or email back, no meeting. They stay here until someone talks with them — log the call as "Talked" when you do.</div>
-        <div class="list">${unreached.map(p => card(p, `${tried(p)} · ${since(p)}`)).join('')}</div></div>` : '';
-    if (!d.prospects.length) {
-      el.innerHTML = unreachedHtml + `<div class="empty">Nothing ${unreached.length ? 'else ' : ''}due${mine ? ' for you' : ''}. ${mine ? `<a href="#" onclick="TODAY_OWNER='';renderToday();return false">See everyone's</a>` : ''}</div>`;
-      return;
-    }
-    el.innerHTML = unreachedHtml + (unreached.length ? `<div class="box"><h3>Due today or overdue (${d.prospects.length})</h3>` : '') + `<div class="list">${d.prospects.map(p =>
-      card(p, `${esc(p.next_action || '')} · <span class="${p.next_action_at < d.today ? 'overdue' : ''}">due ${fmtDate(p.next_action_at)}</span>`)).join('')}</div>` + (unreached.length ? '</div>' : '');
+    const hotLine = p => p.contacted_today ? '✓ Contacted today'
+      : `<strong>Contact today</strong> · ${p.talked ? 'you\'ve talked before' : `${p.hot_tries || 0} of ${d.hotTries} tries with no answer`}${p.next_action ? ` · ${esc(p.next_action)}` : ''}`;
+    const warmLine = p => (p.touch_due ? `<strong>Touch due</strong> · ${p.last_out_at ? `last ${fmtDate(String(p.last_out_at).slice(0, 10))}` : 'no touch yet'}` : `Touched ${fmtDate(String(p.last_out_at).slice(0, 10))}`)
+      + (p.next_action ? ` · ${esc(p.next_action)}` : '');
+    const section = (title, help, rows, body) => rows.length ? `<div class="box"><h3>${title}</h3><div class="small muted" style="margin-bottom:8px">${help}</div><div class="list">${body}</div></div>` : '';
+    el.innerHTML =
+      section(`🔥 Hot: contact every day (${hotLeft.length} of ${hot.length} left today)`,
+        `Website inquiries, people just licensed with no brokerage, and anyone who reached out to us. Each one gets a call or text every day. After ${d.hotTries} tries on different days with no conversation, they come off Hot on their own.`,
+        hot, hot.map(p => card(p, hotLine(p), p.contacted_today ? ' done' : '')).join(''))
+      + section(`🌤 Warm: look every day, touch every week (${warmDue.length} due)`,
+        `Considering a change, or in touch without anything urgent. Look at the list daily; anyone with no call, text, email or letter in ${d.warmTouchDays} days is due a touch, even just "thinking of you."`,
+        warm, warm.map(p => card(p, warmLine(p), p.touch_due ? '' : ' done')).join(''))
+      + (d.prospects.length ? `<div class="box"><h3>Due today or overdue (${d.prospects.length})</h3><div class="list">${d.prospects.map(p =>
+          card(p, `${esc(p.next_action || '')} · <span class="${p.next_action_at < d.today ? 'overdue' : ''}">due ${fmtDate(p.next_action_at)}</span>`)).join('')}</div></div>`
+        : `<div class="empty">Nothing ${hot.length || warm.length ? 'else ' : ''}due${mine ? ' for you' : ''}. ${mine ? `<a href="#" onclick="TODAY_OWNER='';renderToday();return false">See everyone's</a>` : ''}</div>`);
   } catch (e) { document.getElementById('today-list').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 
@@ -412,9 +433,11 @@ function drawDrawer({ prospect: p, touches, household }) {
         </div>
         <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;align-items:center">
           <button class="btn primary sm" onclick="saveStage()">Save</button>
-          <label class="small"><input type="checkbox" id="d-hot" ${p.hot ? 'checked' : ''}> Hot</label>
+          ${leadPick('d-lead', leadOf(p))}
+          <label class="small"><input type="checkbox" id="d-camp" ${p.in_campaign !== false ? 'checked' : ''}> In the text &amp; mail campaign</label>
           <label class="small"><input type="checkbox" id="d-dnc" ${p.do_not_contact ? 'checked' : ''}> Do not contact</label>
         </div>
+        <div class="small muted" id="d-lead-help" style="margin-top:4px">${esc(LEAD_HELP[leadOf(p)])}${p.in_campaign !== false && (p.hot || p.warm) ? ' The scheduled texts and letters pause while they\'re Hot or Warm.' : ''}</div>
       </div>
       <div class="box" id="log-box">
         <h3>Log a contact</h3>
@@ -438,6 +461,7 @@ function drawDrawer({ prospect: p, touches, household }) {
       ${ME?.admin ? adminBoxHtml(p) : ''}
     </div>`;
   wireTextBox(p);
+  wireLeadPick('d-lead', v => { document.getElementById('d-lead-help').textContent = LEAD_HELP[v]; });
   for (const id of ['log-channel', 'log-dir', 'log-outcome']) {
     document.getElementById(id).onclick = e => {
       const b = e.target.closest('.chip'); if (!b) return;
@@ -605,7 +629,7 @@ async function saveStage() {
     await Auth.api(`/recruit-pipeline/prospects/${CURRENT.id}`, { method: 'PATCH', body: JSON.stringify({
       stage: document.getElementById('d-stage').value, owner_staff_id: document.getElementById('d-owner').value || null,
       next_action: document.getElementById('d-next').value.trim() || null, next_action_at: document.getElementById('d-next-at').value || null,
-      hot: document.getElementById('d-hot').checked, do_not_contact: document.getElementById('d-dnc').checked }) });
+      lead: leadVal('d-lead'), in_campaign: document.getElementById('d-camp').checked, do_not_contact: document.getElementById('d-dnc').checked }) });
     toast('Saved'); afterChange();
   } catch (e) { toast(e.message); }
 }
@@ -739,11 +763,19 @@ function addProspectForm(kind) {
       <div class="control"><label for="a-source">Source</label><select id="a-source"><option value="referral">Referral</option><option value="website">Website</option><option value="manual">Other</option></select></div>
       <div class="control"><label for="a-owner">Owner</label><select id="a-owner"><option value="">By zip</option>${ownerOptions('')}</select></div>
       <div class="control" style="grid-column:1/-1"><label for="a-note">Note</label><textarea id="a-note" rows="2" placeholder="What they said, what they're looking for"></textarea></div>
+      <div class="control" style="grid-column:1/-1"><label>Lead</label>${leadPick('a-lead', 'none')}<span class="small muted" id="a-lead-help" style="margin-left:8px">${esc(LEAD_HELP.none)}</span></div>
+      <div class="control" style="grid-column:1/-1"><label class="small"><input type="checkbox" id="a-camp"> In the text &amp; mail campaign <span class="muted">(the scheduled texts and letters)</span></label></div>
     </div><div style="margin-top:10px"><button class="btn primary" onclick="addProspect()">Add</button></div></div></div>`;
   const pick = document.getElementById('a-kind');
+  // In the campaign by default for someone new to real estate, not for an experienced agent,
+  // until the box is changed by hand (John Adams, 2026-12-17)
+  const camp = document.getElementById('a-camp');
+  camp.onchange = () => { camp.dataset.touched = '1'; };
+  wireLeadPick('a-lead', v => { document.getElementById('a-lead-help').textContent = LEAD_HELP[v]; });
   const paint = () => {
     pick.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === ADD_KIND));
     document.getElementById('a-brokerage-wrap').style.display = ADD_KIND === 'experienced' ? '' : 'none';
+    if (!camp.dataset.touched) camp.checked = ADD_KIND !== 'experienced';
   };
   pick.onclick = e => { const b = e.target.closest('button'); if (b) { ADD_KIND = b.dataset.v; paint(); } };
   paint();
@@ -755,7 +787,8 @@ async function addProspect() {
     const r = await Auth.api('/recruit-pipeline/prospects', { method: 'POST', body: JSON.stringify({
       kind: ADD_KIND, brokerage: ADD_KIND === 'experienced' ? v('a-brokerage') : '', referred_by: v('a-ref'),
       first_name: v('a-first'), last_name: v('a-last'), phone: v('a-phone'), email: v('a-email'), address1: v('a-addr'),
-      city: v('a-city'), zip: v('a-zip'), source: v('a-source'), owner_staff_id: v('a-owner') || null, note: v('a-note') }) });
+      city: v('a-city'), zip: v('a-zip'), source: v('a-source'), owner_staff_id: v('a-owner') || null, note: v('a-note'),
+      lead: leadVal('a-lead'), in_campaign: document.getElementById('a-camp').checked }) });
     toast('Added'); await refreshSummary(); show(TAB); openProspect(r.id);
   } catch (e) { toast(e.message); }
 }
