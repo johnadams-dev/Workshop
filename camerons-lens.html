@@ -192,6 +192,8 @@ textarea.fi.tall{min-height:130px}
 .btn-go:hover{opacity:.88}
 .btn-go:active{transform:scale(.98)}
 .btn-go:disabled{opacity:.35;cursor:default}
+body.guest .staff-only{display:none!important}
+.partner-logo{display:block;height:24px;width:auto}
 .btn-sec{background:var(--s2);border:1px solid var(--bd);border-radius:var(--r);padding:10px 16px;font-family:var(--ws-sans);font-size:13px;color:var(--mu2);cursor:pointer;transition:all .2s}
 .btn-sec:hover{border-color:var(--bd2);color:var(--tx)}
 .err{background:rgba(207,34,46,.1);border:1px solid rgba(207,34,46,.28);border-radius:var(--r);padding:11px 13px;font-size:12px;color:var(--ws-red);line-height:1.6;white-space:pre-wrap;word-break:break-word}
@@ -280,8 +282,8 @@ textarea.fi.tall{min-height:130px}
   <div class="panel">
     <div class="panel-title">Listing Details</div>
 
-    <!-- MLS LOOKUP -->
-    <div>
+    <!-- MLS LOOKUP (staff and agents; invited guests aren't in our MLS) -->
+    <div class="staff-only">
       <div class="flbl">Enter MLS ID or address</div>
       <div class="mls-bar">
         <input type="text" id="mlsSearchInput" placeholder="MLS # or address (e.g. O6218734 or 123 Main St)…" onkeydown="if(event.key==='Enter')mlsSearch('desc')">
@@ -290,7 +292,7 @@ textarea.fi.tall{min-height:130px}
       <div id="mlsSearchStatus" style="display:none"></div>
       <div id="mlsSearchResult" style="display:none;margin-top:8px"></div>
     </div>
-    <div class="mls-divider"><span>or enter manually</span></div>
+    <div class="mls-divider staff-only"><span>or enter manually</span></div>
 
     <div>
       <div class="flbl">Property Address</div>
@@ -397,6 +399,7 @@ textarea.fi.tall{min-height:130px}
 <div id="photoWrap">
   <div class="photo-layout">
     <div class="photo-left">
+      <div class="staff-only">
       <div class="flbl">Enter MLS ID or address</div>
       <div class="mls-bar">
         <input type="text" id="mlsPhotoSearchInput" placeholder="MLS # or address…" onkeydown="if(event.key==='Enter')mlsSearch('photo')">
@@ -405,10 +408,12 @@ textarea.fi.tall{min-height:130px}
       <div id="mlsPhotoSearchStatus" style="display:none"></div>
       <div id="mlsPhotoSearchResult" style="display:none;margin-top:6px"></div>
       <div class="mls-divider"><span>or upload</span></div>
+      </div>
       <div class="flbl">Photo</div>
 
       <!-- FIXED UPLOAD: visible button triggers hidden input -->
       <input type="file" id="photoFileInput" accept="image/*" onchange="onFileChange(event)">
+      <input type="file" id="photoCameraInput" accept="image/*" capture="environment" style="display:none" onchange="onFileChange(event)">
       <div class="upload-zone" id="uploadZone" onclick="triggerUpload()">
         <img id="uploadPreview" src="" alt="Preview">
         <div id="uploadDefault">
@@ -417,6 +422,7 @@ textarea.fi.tall{min-height:130px}
         </div>
         <div class="ul-change"><span>🔄</span><small>Change photo</small></div>
       </div>
+      <button type="button" class="btn-sec" style="width:100%" onclick="document.getElementById('photoCameraInput').click()">📷 Take a photo</button>
 
       <div>
         <div class="flbl">Photo Type</div>
@@ -495,8 +501,8 @@ textarea.fi.tall{min-height:130px}
   <div class="panel">
     <div class="panel-title">Listing Details</div>
 
-    <!-- MLS LOOKUP -->
-    <div>
+    <!-- MLS LOOKUP (staff and agents) -->
+    <div class="staff-only">
       <div class="flbl">Find Existing Listing</div>
       <div class="mls-bar">
         <input type="text" id="mlsSearchInputB" placeholder="MLS # or address…" onkeydown="if(event.key==='Enter')mlsSearchB()">
@@ -505,7 +511,7 @@ textarea.fi.tall{min-height:130px}
       <div id="mlsSearchStatusB" style="display:none"></div>
       <div id="mlsSearchResultB" style="display:none;margin-top:8px"></div>
     </div>
-    <div class="mls-divider"><span>or enter manually</span></div>
+    <div class="mls-divider staff-only"><span>or enter manually</span></div>
 
     <div>
       <div class="flbl">Property Address</div>
@@ -622,7 +628,6 @@ textarea.fi.tall{min-height:130px}
 // ── STATE ────────────────────────────────────────────────────────
 // Gemini API key is stored server-side — no client key needed
 const PROXY_BASE = Auth.API;
-const GEMINI_PROXY_URL = `${PROXY_BASE}/gemini`;
 const mlsProxyUrl = PROXY_BASE;
 
 // ── SIGN-IN GATE (shared auth.js) ─────────────────────────────────
@@ -633,12 +638,73 @@ function hideAuthGate() {
   document.body.classList.add('signed-in');
 }
 
-Auth.ready({ tool: "Cameron's Lens", button: document.getElementById('g-signin-btn') })
-  .then(user => {
-    USER_EMAIL = user.email;
+// Invited guests (Workshop Admin → Invited Users; John Adams, 2026-12-17) use their own token
+// under ac_partner_token when this device has no staff session, as on Cameron's Stage —
+// Outside Listings. They get photos and typed-in descriptions only (no MLS lookup), under
+// their organization's header; the server (lens-routes.js) limits them to 25 of each a day.
+let partnerToken = '';
+try { partnerToken = localStorage.getItem('ac_partner_token') || ''; } catch (e) { /* storage blocked */ }
+function partnerProfile() {
+  if (!partnerToken) return null;
+  try {
+    const b = partnerToken.split('.')[0].replace(/-/g, '+').replace(/_/g, '/');
+    const t = JSON.parse(atob(b + '='.repeat((4 - b.length % 4) % 4)));
+    if (!(t.exp > Date.now())) return null;
+    const prof = JSON.parse(localStorage.getItem('ac_partner_profile') || 'null');
+    return prof ? { ...prof, email: t.email } : null;
+  } catch (e) { return null; }
+}
+const isPartner = () => !Auth.hasSession && !!partnerProfile();
+function partnerHeader(p) {
+  const h = document.getElementById('ws-header');
+  Object.assign(h.dataset, { kicker: p.partnerName || 'Invited', mark: 'off', brandHref: './partner.html', tools: 'off', feedback: 'off', signout: 'off' });
+  const html = (p.logoUrl ? `<img class="partner-logo" src="${escapeLens(p.logoUrl)}" alt="${escapeLens(p.partnerName)}" onerror="this.remove()">` : '')
+    + '<a class="ws-toplink" href="./partner.html">← My tools</a><button type="button" class="ws-toplink ws-fold" onclick="partnerSignOut()">Sign out</button>';
+  const slot = h.querySelector('.ws-topbar-slot');
+  if (slot) slot.insertAdjacentHTML('afterbegin', html);
+  else if (h.dataset.wsMounted) h.querySelector('.ws-topbar-right').insertAdjacentHTML('afterbegin', `<div class="ws-topbar-slot">${html}</div>`);
+  else h.insertAdjacentHTML('afterbegin', html);
+  if (window.WorkshopHeader) WorkshopHeader.refresh();
+}
+function partnerSignOut() {
+  try { localStorage.removeItem('ac_partner_token'); localStorage.removeItem('ac_partner_profile'); } catch (e) { /* storage blocked */ }
+  location.href = './partner.html';
+}
+const escapeLens = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// Lens's own routes (lens-routes.js): the server writes the prompts
+async function lensApi(path, body) {
+  const headers = isPartner() ? { 'Content-Type': 'application/json', 'x-partner-token': partnerToken } : Auth.headers({ 'Content-Type': 'application/json' });
+  const res = await fetch(`${PROXY_BASE}/lens${path}`, body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && isPartner()) { partnerSignOut(); throw new Error('Please sign in again.'); }
+  if (!res.ok) throw new Error(data.error || 'Something went wrong (' + res.status + ').');
+  return data;
+}
+async function loadLensOptions() {
+  try { OPTS = (await lensApi('/options')).options; renderOpts(); }
+  catch (e) { showPhotoErr('Could not load the photo choices: ' + e.message); }
+}
+
+window.addEventListener('load', () => {
+  if (isPartner()) {
     hideAuthGate();
-    maybeDeepLinkFromTransactionId();
-  });
+    document.body.classList.add('guest');
+    USER_EMAIL = partnerProfile().email || '';
+    partnerHeader(partnerProfile());
+    loadLensOptions();
+    return;
+  }
+  // An invited guest whose sign-in has run out goes back to their own page
+  try { if (!Auth.hasSession && localStorage.getItem('ac_partner_profile')) { location.href = './partner.html'; return; } } catch (e) { /* storage blocked */ }
+  Auth.ready({ tool: "Cameron's Lens", button: document.getElementById('g-signin-btn') })
+    .then(user => {
+      USER_EMAIL = user.email;
+      hideAuthGate();
+      loadLensOptions();
+      maybeDeepLinkFromTransactionId();
+    });
+});
 
 // Supports checklist links like camerons-lens.html?transactionId=<uuid>&mode=desc
 // (or &mode=photo) — resolves the transaction to an MLS# via
@@ -686,38 +752,8 @@ let photoStrength = 2;
 let showFun = false;
 
 // ── OPTION DATA ───────────────────────────────────────────────────
-const OPTS = {
-  exterior: [
-    { id:'sky_blue',    n:'Brighten & Blue Sky',   d:'Replace dull sky with vivid blue',         p:'Replace the sky with a bright clear blue sky with natural clouds. Keep everything else unchanged.' },
-    { id:'sky_sunset',  n:'Golden Hour Sky',        d:'Warm sunset / twilight atmosphere',        p:'Replace the sky with a beautiful golden hour sunset — warm orange and pink tones. Keep everything else unchanged.' },
-    { id:'lawn_green',  n:'Lush Green Lawn',        d:'Make grass vibrant and healthy',           p:'Make all grass and lawn areas look lush, green, healthy and well-manicured. Remove dead patches. Keep all structures unchanged.' },
-    { id:'lawn_clean',  n:'Clean the Yard',         d:'Remove clutter, debris, hoses',            p:'Remove any visible clutter, debris, hoses, or objects from the yard. Keep landscaping and structures unchanged.' },
-    { id:'driveway',    n:'Clean Driveway',         d:'Remove stains, marks, discoloration',      p:'Clean the driveway to remove oil stains, tire marks, and discoloration. Make it look freshly cleaned.' },
-    { id:'cars',        n:'Remove Vehicles',        d:'Clear cars from driveway / street',        p:'Remove all vehicles and cars from the driveway and street. Replace with clean pavement matching surroundings.' },
-    { id:'landscape',   n:'Enhance Landscaping',   d:'Add flowers, trimmed shrubs, color',       p:'Enhance landscaping with colorful flowers, neatly trimmed shrubs, fresh mulch. Keep the home structure unchanged.' },
-    { id:'curb',        n:'Full Curb Appeal',       d:'Everything — best overall presentation',   p:'Comprehensively enhance curb appeal: improve the sky, lawn, hard surfaces, and landscaping. Present the property at its absolute best.' },
-  ],
-  interior: [
-    { id:'declutter',   group:'utility', n:'Declutter & Clean',     d:'Remove mess, keep existing furnishings',   p:'Remove all visible clutter, personal items, and mess. Keep existing furniture in place. Make the room look spotlessly clean and show-ready.' },
-    { id:'lighting',    group:'utility', n:'Brighten Lighting',      d:'Boost natural light, warmer ambiance',     p:'Significantly brighten the room — increase natural light coming through windows, add warm ambient light, reduce shadows. Keep all furniture and decor unchanged.' },
-    { id:'empty',       group:'utility', n:'Empty the Room',         d:'Remove all furniture — show the space',    p:'Remove all furniture, rugs, art, decor, and objects entirely. Show only the clean empty room with bare floors and walls. Do not add anything new.' },
-    { id:'coastal',     group:'style',   n:'Coastal Style',          d:'Bright, airy, beachy furnishings',         p:'Completely replace ALL existing furniture, art, rugs, lighting, and decor with coastal style: light colors, natural textures, blue and white tones, wicker or light wood, beach-inspired art. Be bold — fully transform the space.' },
-    { id:'modern',      group:'style',   n:'Modern Style',           d:'Clean lines, neutral palette',             p:'Completely replace ALL existing furniture, art, rugs, lighting, and decor with modern contemporary style: clean lines, neutral colors, statement lighting, minimal abstract art, sleek surfaces. Be bold — fully transform the space.' },
-    { id:'traditional', group:'style',   n:'Traditional Style',      d:'Classic, warm, inviting',                  p:'Completely replace ALL existing furniture, art, rugs, lighting, and decor with traditional style: warm wood tones, classic upholstery, elegant curtains, ornate art, area rugs. Be bold — fully transform the space.' },
-    { id:'luxury',      group:'style',   n:'Luxury / Italian',       d:'Rich textures, elegant finishes',          p:'Completely replace ALL existing furniture, art, rugs, lighting, and decor with luxury Italian style: rich fabrics, marble accents, gold details, dramatic chandeliers, fine art. Be bold — fully transform the space.' },
-    { id:'scandi',      group:'style',   n:'Scandinavian',           d:'Minimal, light wood, functional',          p:'Completely replace ALL existing furniture, art, rugs, lighting, and decor with Scandinavian style: light birch wood, white and grey tones, cozy minimal textiles, functional design, simple artwork. Be bold — fully transform the space.' },
-    { id:'midcentury',  group:'style',   n:'Mid-Century Modern',     d:'Retro-modern, warm accents',               p:'Completely replace ALL existing furniture, art, rugs, lighting, and decor with mid-century modern style: walnut tones, tapered legs, muted retro colors, geometric patterns, vintage-inspired art. Be bold — fully transform the space.' },
-    { id:'farmhouse',   group:'style',   n:'Modern Farmhouse',       d:'Shiplap, warm neutrals, rustic charm',     p:'Completely replace ALL existing furniture, art, rugs, lighting, and decor with modern farmhouse style: shiplap accents, warm neutrals, natural wood, black metal fixtures, cozy textiles, botanical art. Be bold — fully transform the space.' },
-    { id:'fun_west',    group:'fun',     n:'🤠 Wild West Saloon',     d:'Rough wood, wagon wheel, leather & spurs',  p:'Transform this room into an 1880s Wild West saloon. Replace ALL furniture and decor with: rough-hewn wooden plank walls, a wagon wheel chandelier, leather bar stools and saddle chairs, a wooden bar with brass rails, wanted posters and cowboy memorabilia, animal hide rugs, and rope coil accents. Fully commit to the theme.' },
-    { id:'fun_space',   group:'fun',     n:'🚀 Space Station',         d:'Metallic panels, LED controls, star views',  p:'Transform this room into a futuristic NASA space station interior. Replace ALL furniture and decor with: white and metallic modular wall panels, LED control screens showing star maps and telemetry, ergonomic astronaut-style seating, circular porthole windows revealing outer space, and cool blue-green ambient tech lighting. Fully commit to the theme.' },
-    { id:'fun_haunted', group:'fun',     n:'🕯️ Haunted Mansion',       d:'Gothic, candlelit, cobwebs, dark velvet',   p:'Transform this room into a gothic haunted mansion chamber. Replace ALL furniture and decor with: dark carved Victorian furniture, heavy burgundy and black velvet curtains, antique candelabras dripping with wax, cobwebs in the corners, ornate dark mirrors, mysterious oil portrait paintings, and a stone fireplace lit with candles only. Fully commit to the theme.' },
-    { id:'fun_tiki',    group:'fun',     n:'🌴 Tropical Tiki Bar',     d:'Bamboo, palm fronds, tiki torches',         p:'Transform this room into a tropical tiki bar. Replace ALL furniture and decor with: bamboo walls and ceiling, thatched palm frond details, tiki carved wooden statues, rattan and bamboo furniture, tropical plants, tiki torches, a bamboo bar counter, colorful tropical drink accents, and festive string lights. Fully commit to the theme.' },
-    { id:'fun_castle',  group:'fun',     n:'🏰 Medieval Castle',       d:'Stone walls, tapestries, suits of armor',   p:'Transform this room into a medieval castle great hall. Replace ALL furniture and decor with: rough stone walls, heraldic tapestries and banners, heavy wooden trestle tables and benches, a large stone fireplace blazing with fire, wall-mounted torch sconces, suits of armor on stands, and a candle chandelier. Fully commit to the theme.' },
-    { id:'fun_deep',    group:'fun',     n:'🌊 Deep-Sea Lair',          d:'Bioluminescent, portholes, submarine glow', p:'Transform this room into an underwater deep-sea lair. Replace ALL furniture and decor with: dark cave-like walls with bioluminescent blue-green lighting, porthole windows showing ocean scenes with fish and coral, bubble-shaped light fixtures, sea creature sculptures and art, curved submarine-style furniture, and a mysterious oceanic atmosphere. Fully commit to the theme.' },
-    { id:'fun_arcade',  group:'fun',     n:'🕹️ 80s Arcade',            d:'Neon signs, arcade cabinets, pixel art',    p:'Transform this room into a vibrant 1980s video arcade. Replace ALL furniture and decor with: glowing neon signs in pink, blue and purple, classic arcade game cabinets (Pac-Man, Space Invaders, Donkey Kong), pixel art murals on the walls, bold geometric-pattern carpet, bar-height counter seating, and retro gaming posters. Fully commit to the theme.' },
-    { id:'fun_wizard',  group:'fun',     n:'🧙 Wizard\'s Tower',        d:'Ancient tomes, potions, mystical glow',     p:'Transform this room into a mystical wizard\'s tower study. Replace ALL furniture and decor with: floor-to-ceiling bookshelves overflowing with ancient tomes and scrolls, a heavy wooden desk with magical instruments, glowing potion bottles and crystal orbs, star charts and arcane diagrams on the walls, dripping candles and iron lanterns, and ethereal purple-gold ambient lighting. Fully commit to the theme.' },
-  ]
-};
+// The photo choices, from the server (GET /lens/options; prompts stay in lens/prompts.js)
+let OPTS = { exterior: [], interior: [] };
 
 // ── INIT ──────────────────────────────────────────────────────────
 renderOpts();
@@ -785,37 +821,7 @@ async function runDescription(panelSuffix) {
 
   showDescState(sfx, 'progress');
 
-  const toneMap = {
-    professional: 'professional and polished',
-    warm:         'warm, welcoming, and inviting',
-    luxury:       'aspirational and luxury-focused',
-    concise:      'concise, punchy, and direct',
-    storytelling: 'narrative and storytelling'
-  };
-  const existingLine = existing
-    ? '\n\nExisting description to improve:\n"' + existing + '"'
-    : '\n\nNo existing description — write one from scratch.';
-  const notesLine = notes ? '\n\nAgent instructions: ' + notes : '';
-
-  const prompt = 'You are an expert real estate copywriter specializing in residential real estate listings.\n\n'
-    + 'Write a compelling MLS listing description. Tone: ' + (toneMap[tone] || 'professional') + '.'
-    + notesLine
-    + '\n\nProperty details:'
-    + '\n- Address: ' + address
-    + '\n- Type: ' + propType
-    + '\n- Key features: ' + (features || 'Not specified')
-    + existingLine
-    + '\n\nGuidelines:'
-    + '\n- Lead with the strongest selling points'
-    + '\n- Use vivid but accurate language'
-    + '\n- Do NOT include the address in the body'
-    + '\n- Do NOT use ALL CAPS'
-    + '\n- 150-250 words unless agent specifies otherwise'
-    + '\n- End with a subtle call to action'
-    + (getId('descMLS').value === 'daytona'
-      ? '\n- This is for Daytona Beach MLS: the first ' + DAYTONA_REMARKS.toLocaleString() + ' characters go in the Remarks field and anything after that in Additional Remarks. Put the strongest selling points in the first ' + DAYTONA_REMARKS.toLocaleString() + ' characters and make them read as a complete description on their own.'
-      : '')
-    + '\n\nReturn only the finished listing description — no preamble, labels, or surrounding quotes.';
+  // The prompt is written by the server (lens/prompts.js descriptionPrompt)
 
   const steps = [
     [15, 'Analyzing property details…'],
@@ -831,30 +837,11 @@ async function runDescription(panelSuffix) {
   }, 700);
 
   try {
-    const res = await fetch(
-      GEMINI_PROXY_URL,
-      {
-        method: 'POST',
-        headers: Auth.headers(),
-        body: JSON.stringify({
-          model: 'gemini-2.5-flash',
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.7, maxOutputTokens: 4096 }
-        })
-      }
-    );
+    const data = await lensApi('/description', { address, propType, features, existing, notes, tone, mls: getId('descMLS').value });
     clearInterval(iv);
-    if (!res.ok) {
-      const e = await res.json().catch(() => ({}));
-      throw new Error(e?.error?.message || 'API error ' + res.status + '. Check your API key.');
-    }
-    const data = await res.json();
-    const candidate = data?.candidates?.[0];
-    const finishReason = candidate?.finishReason;
-    const text = (candidate?.content?.parts?.[0]?.text || '').trim();
-    if (!text) throw new Error('Gemini returned an empty response. Please try again.');
+    const text = data.text;
     // Warn if cut off
-    const warning = finishReason === 'MAX_TOKENS' ? '\n\n[Note: Response may have been truncated. Try shortening your instructions or reducing the requested word count.]' : '';
+    const warning = data.truncated ? '\n\n[Note: Response may have been truncated. Try shortening your instructions or reducing the requested word count.]' : '';
     setDescProg(sfx, 100, 'Complete!');
     setTimeout(() => {
       showDescState(sfx, 'result');
@@ -1163,21 +1150,8 @@ async function runPhotoEnhancement() {
 
   const chosen = OPTS[photoType].filter(o => selectedOpts.has(o.id));
 
-  const strengthMap = {
-    1: 'Make subtle, tasteful improvements. Be conservative — enhance what exists without dramatic changes.',
-    2: 'Make clear, noticeable improvements. Strike a balance between realistic and aspirational.',
-    3: 'Make bold, dramatic improvements. Do not hold back — fully execute the requested changes including replacing furniture, art, rugs, and all decor.',
-    4: 'Make maximum, transformative changes. Completely reimagine the space — replace and upgrade everything including all furniture, art, lighting, rugs, and accessories. Make it look like a professional interior design shoot.'
-  };
-  const strengthInstruction = strengthMap[photoStrength] || strengthMap[2];
-
   const extraInstructions = (document.getElementById('photoExtraInstructions')?.value || '').trim();
-  const promptText = 'You are a professional real estate photo editor. Edit this photo for an MLS listing.\n\n'
-    + 'STRENGTH LEVEL: ' + strengthInstruction + '\n\n'
-    + 'REQUESTED CHANGES:\n'
-    + chosen.map(o => '- ' + o.p).join('\n')
-    + (extraInstructions ? '\n\nADDITIONAL INSTRUCTIONS FROM AGENT:\n' + extraInstructions : '')
-    + '\n\nIMPORTANT: Keep room/building architecture, walls, floors, ceilings, windows, and doors unchanged. You MAY replace furniture, art, rugs, lighting fixtures, and all moveable decor. Return only the edited image — photorealistic, no text or watermarks.';
+  // The prompt is written by the server (lens/prompts.js photoPrompt) from these choices
 
   showPhotoState('progress');
   showPhotoErr('');
@@ -1202,58 +1176,10 @@ async function runPhotoEnhancement() {
     const b64  = compressed.split(',')[1];
     const mime = 'image/jpeg';
 
-    const res = await fetch(
-      GEMINI_PROXY_URL,
-      {
-        method: 'POST',
-        headers: Auth.headers(),
-        body: JSON.stringify({
-          model: 'gemini-2.5-flash-image',
-          contents: [{ parts: [{ text: promptText }, { inline_data: { mime_type: mime, data: b64 } }] }],
-          generationConfig: { responseModalities: ['IMAGE'] }
-        })
-      }
-    );
+    const data = await lensApi('/photo', { image: b64, photoType, options: chosen.map(o => o.id), strength: photoStrength, extra: extraInstructions });
     clearInterval(iv);
-
-    if (!res.ok) {
-      const e = await res.json().catch(() => ({}));
-      throw new Error(e?.error?.message || 'API error ' + res.status);
-    }
-
-    const data = await res.json();
     setPhotoProg(100, 'Complete!');
-
-    // Log full response to console for debugging
-    console.log('Gemini photo response:', JSON.stringify(data, null, 2));
-
-    let imgData = null;
-    const parts = data?.candidates?.[0]?.content?.parts || [];
-    for (const p of parts) {
-      if (p.inlineData?.data) { imgData = p.inlineData; break; }
-    }
-
-    if (!imgData) {
-      const finishReason = data?.candidates?.[0]?.finishReason || 'unknown';
-      const textParts = parts.filter(p => p.text).map(p => p.text).join(' ');
-      const safetyRatings = JSON.stringify(data?.candidates?.[0]?.safetyRatings || []);
-      const promptFeedback = JSON.stringify(data?.promptFeedback || {});
-      const debugInfo = [
-        'finishReason: ' + finishReason,
-        textParts ? 'Gemini said: "' + textParts.substring(0, 300) + '"' : 'No text in response',
-        'Parts returned: ' + parts.length,
-        'Safety: ' + safetyRatings,
-        'Prompt feedback: ' + promptFeedback,
-      ].join('\n');
-      throw new Error('Gemini returned no image.\n\n' + debugInfo + '\n\nSee browser console (F12) for full response.');
-    }   if (!imgData) {
-      const parts = data?.candidates?.[0]?.content?.parts || [];
-      const txt = parts.find(p => p.text)?.text || '';
-      const finishReason = data?.candidates?.[0]?.finishReason || '';
-      const detail = txt ? '\n\nGemini said: "' + txt.substring(0, 200) + '"' : '';
-      const frDetail = finishReason ? ' (finishReason: ' + finishReason + ')' : '';
-      throw new Error('Gemini returned no image' + frDetail + '. This can happen with very large photos or certain image formats. Try a smaller JPEG.' + detail);
-    }
+    const imgData = data.image;
 
     resultDataUrl = 'data:' + imgData.mimeType + ';base64,' + imgData.data;
     setTimeout(() => showResult(chosen), 350);
@@ -1804,14 +1730,7 @@ async function generateSpanish(sfx, englishText, key) {
   if (!esEl) return;
   esEl.value = 'Translating to Spanish…';
   try {
-    const prompt = 'Translate the following real estate listing description into natural, professional Spanish as it would appear in a Florida MLS listing. Keep the same tone and marketing appeal. Return only the translated text, no preamble:\n\n' + englishText;
-    const res = await fetch(
-      GEMINI_PROXY_URL,
-      { method: 'POST', headers: Auth.headers(),
-        body: JSON.stringify({ model: 'gemini-2.5-flash', contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.4, maxOutputTokens: 4096 } }) }
-    );
-    const data = await res.json();
-    const translated = (data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+    const translated = ((await lensApi('/translate', { text: englishText })).text || '').trim();
     esEl.value = translated || 'Translation failed. Please try again.';
   } catch (e) {
     esEl.value = 'Translation error: ' + e.message;
