@@ -274,6 +274,17 @@
       display: inline-flex; align-items: center; gap: .3rem;
     }
     .txn-tool-link:hover { background: rgba(201,168,76,.08); }
+    /* Customer Portal in the deal window: a small heading, then one line per customer (2026-12-20) */
+    .portal-rows { flex-basis: 100%; display: flex; flex-direction: column; gap: .3rem; margin-top: .4rem; }
+    .portal-head { font-size: .7rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+    .portal-row { display: flex; align-items: center; gap: .4rem; flex-wrap: wrap; font-size: .8rem; }
+    .portal-who { color: var(--ink); margin-right: .2rem; }
+    .portal-btn {
+      font: inherit; font-size: .72rem; color: var(--gold); background: none; cursor: pointer;
+      border: 1px solid rgba(201,168,76,.3); border-radius: 6px; padding: .12rem .5rem;
+    }
+    .portal-btn:hover { background: rgba(201,168,76,.08); }
+    .portal-btn:disabled { opacity: .6; cursor: default; }
     .checklist-list { display: flex; flex-direction: column; gap: .1rem; }
     .checklist-item {
       display: flex; align-items: center; gap: .7rem; padding: .55rem 0;
@@ -1475,12 +1486,14 @@ function toolsForTransaction(t) {
     // wired up to it, so they landed on each tool's bare home screen instead
     // of this transaction. contract-calculator.html has no such support, so
     // left as-is.
-    tools.push({ title: "Cameron's Stage", url: withTxnParam('./camerons-stage.html', t.id), icon: '🎵' });
+    // Under contract, the listing's marketing is done: no Cameron's Stage or Marketing Plan (John Adams, 2026-12-20).
+    const marketing = t.status !== 'under_contract';
+    if (marketing) tools.push({ title: "Cameron's Stage", url: withTxnParam('./camerons-stage.html', t.id), icon: '🎵' });
     tools.push({ title: "Cameron's Lens", url: withTxnParam('./camerons-lens.html', t.id), icon: '📸' });
     // Was business-plan-generator.html (the Pathfinder business-plan tool,
     // not listing-specific) — pointed at the wrong tool entirely. This is
     // the per-listing plan we built to replace it here.
-    tools.push({ title: 'Marketing Plan', url: withTxnParam('./marketing-plan.html', t.id), icon: '📈' });
+    if (marketing) tools.push({ title: 'Marketing Plan', url: withTxnParam('./marketing-plan.html', t.id), icon: '📈' });
     if (['active_listing', 'coming_soon'].includes(t.status)) {
       tools.push({ title: 'Open house dates', url: withTxnParam('./open-house-listings.html', t.id), icon: '🏠' });
     }
@@ -1614,16 +1627,16 @@ function openTxnModal(txnId) {
   const custEl = document.getElementById('modalCustomers');
   custEl.innerHTML = customerSectionHtml(t);
   custEl.style.display = custEl.innerHTML ? '' : 'none';
-  // Customer Portal: preview and a shareable link per customer we represent (portal.html).
-  // A customer with no email still gets a link (keyed by their record) — text it.
-  const portalButtons = (t.portal_customers || []).map(c => {
+  // Customer Portal: one compact line per customer we represent, with Preview and Copy link
+  // (portal.html; 2026-12-20, was two large pills each). A customer with no email still gets
+  // a link (keyed by their record) — text it.
+  const portalRows = (t.portal_customers || []).map(c => {
     const who = `data-email="${escapeHtml(c.email || '')}" data-customer-id="${escapeHtml(c.id || '')}"`;
-    return `
-    <button class="txn-tool-link" style="cursor:pointer;border:none;font:inherit" ${who}
-       onclick="previewPortal(this)">👁 Preview ${escapeHtml(c.name || c.email)}'s portal</button>
-    <button class="txn-tool-link" style="cursor:pointer;border:none;font:inherit" ${who}
-       onclick="copyPortalLink(this)">🔗 Copy portal link for ${escapeHtml(c.name || c.email)}</button>`;
+    return `<div class="portal-row"><span class="portal-who">${escapeHtml(c.name || c.email)}</span>
+      <button class="portal-btn" ${who} onclick="previewPortal(this)">👁 Preview</button>
+      <button class="portal-btn" ${who} onclick="copyPortalLink(this)">🔗 Copy link</button></div>`;
   }).join('');
+  const portalButtons = portalRows ? `<div class="portal-rows"><div class="portal-head">Customer Portal</div>${portalRows}</div>` : '';
   document.getElementById('modalTools').innerHTML = tools
     .map(tool => `<a class="txn-tool-link" href="${tool.url}">${tool.icon} ${escapeHtml(tool.title)}</a>`).join('') + portalButtons;
   document.getElementById('modalChecklist').innerHTML = items.length
@@ -1660,7 +1673,7 @@ async function previewPortal(btn) {
     if (win) win.location = url; else location.href = url;
   } catch (e) {
     if (win) win.close();
-    btn.textContent = "Couldn't open a preview: " + e.message;
+    btn.textContent = "Couldn't open"; btn.title = e.message;
   }
 }
 
@@ -1677,10 +1690,10 @@ async function copyPortalLink(btn) {
     });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.error || 'HTTP ' + r.status);
-    try { await navigator.clipboard.writeText(data.url); btn.textContent = '✓ Copied — paste it into a text or email'; }
+    try { await navigator.clipboard.writeText(data.url); btn.textContent = '✓ Copied'; btn.title = 'Paste it into a text or email'; }
     catch (_) { prompt('Copy this portal link:', data.url); }
   } catch (e) {
-    btn.textContent = "Couldn't get a link: " + e.message;
+    btn.textContent = "Couldn't copy"; btn.title = e.message;
   }
   setTimeout(() => { btn.innerHTML = label; btn.disabled = false; }, 2500);
 }
