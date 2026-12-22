@@ -252,6 +252,10 @@
       loadGoogle().then(() => {
         google.accounts.id.initialize({
           client_id: GOOGLE_CLIENT_ID,
+          // Offer the company account first (like AccountChooser?hd=):
+          // Google's chooser and One Tap list adamscameron.com accounts.
+          // The server still refuses any other domain (/auth/session).
+          hd: 'adamscameron.com',
           auto_select: true,
           callback: async (cred) => {
             setStatus(opts.status, 'Signing in…');
