@@ -110,6 +110,9 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--ws-surface-2, #F0F3F
 .timeline li::before{content:"";position:absolute;left:-5px;top:5px;width:8px;height:8px;border-radius:50%;background:var(--blue)}
 .timeline li.in::before{background:var(--green)} .timeline li.stage::before{background:var(--gold)}
 .timeline .when{font-size:11.5px;color:var(--muted)}
+.timeline li.sched::before{background:var(--ws-surface);border:2px solid var(--gold);width:6px;height:6px}
+.timeline li.sched{color:var(--text)}
+.next-now{font-size:12.5px;margin:8px 0 2px;padding:6px 8px;border-radius:7px;background:var(--ws-surface-2)}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
 .chip{border:1px solid var(--border);background:var(--ws-surface);border-radius:16px;padding:4px 10px;font-size:12.5px;cursor:pointer}
 .chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
@@ -181,6 +184,17 @@ const fmtPhone = p => { const d = String(p || '').replace(/\D/g, '').slice(-10);
 const telLink = e164 => e164 ? `<a href="tel:${esc(e164)}" onclick="event.stopPropagation()">${esc(fmtPhone(e164))}</a>` : '';
 const todayIso = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
 const plusDays = n => { const d = new Date(`${todayIso()}T12:00:00`); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+// "due today", "overdue since 12/19/26", "due Tue 12/24/26" (2026-12-22)
+const dueWords = iso => {
+  if (!iso) return 'no date';
+  const d = String(iso).slice(0, 10), t = todayIso();
+  if (d < t) return `overdue since ${fmtDate(d)}`;
+  if (d === t) return 'due today';
+  const wd = new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short' });
+  return `due ${wd} ${fmtDate(d)}`;
+};
+// The follow-up a recruit has now, in words, or '' if none.
+const followUpNow = p => p.next_action ? `${p.next_action}${p.next_action_at ? `, ${dueWords(p.next_action_at)}` : ', no date'}` : '';
 const ownerName = o => `${o.last_name}, ${o.first_name}`;
 function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 2600); }
 const stageTag = p => `<span class="tag stage-${p.stage}">${esc(SUMMARY?.labels?.[p.stage] || p.stage)}</span>`;
@@ -294,8 +308,22 @@ async function renderToday() {
         warm, warm.map(p => card(p, warmLine(p), p.touch_due ? '' : ' done')).join(''))
       + (d.prospects.length ? `<div class="box"><h3>Due today or overdue (${d.prospects.length})</h3><div class="small muted" style="margin-bottom:8px">Calls are for licensed recruits; people who have only applied get texts and letters. After a letter and ${d.noResponseTries || 3} tries on different days with no answer, they move to No response on their own (the weekly licensee check still watches for them).</div><div class="list">${d.prospects.map(p =>
           card(p, `${esc(p.next_action || '')} · <span class="${p.next_action_at < d.today ? 'overdue' : ''}">due ${fmtDate(p.next_action_at)}</span>`)).join('')}</div></div>`
-        : `<div class="empty">Nothing ${hot.length || warm.length ? 'else ' : ''}due${mine ? ' for you' : ''}. ${mine ? `<a href="#" onclick="TODAY_OWNER='';renderToday();return false">See everyone's</a>` : ''}</div>`);
+        : `<div class="empty">Nothing ${hot.length || warm.length ? 'else ' : ''}due${mine ? ' for you' : ''}. ${mine ? `<a href="#" onclick="TODAY_OWNER='';renderToday();return false">See everyone's</a>` : ''}</div>`)
+      + upcomingHtml(d.upcoming || [], d.upcomingDays || 7, card);
   } catch (e) { document.getElementById('today-list').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
+// Coming up (2026-12-22): follow-ups already scheduled for the next few days,
+// by day. They move to "Due today or overdue" on the day.
+function upcomingHtml(rows, days, card) {
+  if (!rows.length) return '';
+  const byDay = new Map();
+  for (const p of rows) { const k = String(p.next_action_at).slice(0, 10); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(p); }
+  return `<div class="box"><h3>Coming up: the next ${days} days (${rows.length})</h3>
+    <div class="small muted" style="margin-bottom:8px">Follow-ups already scheduled. Each moves to "Due today or overdue" on its day. Hot leads aren't listed here; they're contacted every day.</div>
+    ${[...byDay].map(([day, ps]) => `<div style="font-weight:600;margin:10px 0 6px">${new Date(`${day}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })} <span class="small muted">(${ps.length})</span></div>
+      <div class="list">${ps.map(p => card(p, esc(p.next_action || 'Follow up'))).join('')}</div>`).join('')}
+  </div>`;
 }
 
 // ── Experienced agents (2026-11-23) ─────────────────────────────────────────
@@ -453,10 +481,12 @@ function drawDrawer({ prospect: p, touches, household }) {
           <div class="control"><label for="log-next">Then next step</label><input id="log-next" placeholder="Leave blank to keep: ${esc(p.next_action || 'Follow up')}"></div>
           <div class="control"><label for="log-next-at">Due</label><select id="log-next-at"><option value="1">Tomorrow</option><option value="3" selected>In 3 days</option><option value="7">In a week</option><option value="14">In 2 weeks</option><option value="30">In a month</option><option value="none">No next step</option></select></div>
         </div>
+        <div class="next-now" id="log-next-help"></div>
         <div style="margin-top:8px"><button class="btn primary sm" onclick="logTouch()">Save contact</button></div>
       </div>
       ${textBoxHtml(p, touches)}
       <div class="box"><h3>Timeline</h3>
+        ${scheduledHtml(p)}
         ${touches.length ? `<ul class="timeline">${touches.map(t => `<li class="${t.direction === 'in' ? 'in' : ''} ${t.channel === 'stage' ? 'stage' : ''}">
           <div><b>${esc(CHANNEL_LABELS[t.channel] || t.channel)}</b>${t.direction === 'in' ? ' from them' : t.direction === 'out' && t.channel !== 'letter' ? ' to them' : ''}${t.outcome ? ` · ${esc(OUTCOME_LABELS[t.outcome] || t.outcome)}` : ''}</div>
           ${t.body ? `<div>${esc(t.body)}</div>` : ''}
@@ -477,8 +507,51 @@ function drawDrawer({ prospect: p, touches, household }) {
         document.getElementById('log-outcome').style.display = b.dataset.v === 'call' ? '' : 'none';
         document.getElementById('log-dir').style.display = b.dataset.v === 'note' ? 'none' : '';
       }
+      showNextPlan();
     };
   }
+  document.getElementById('log-next').oninput = showNextPlan;
+  document.getElementById('log-next-at').onchange = showNextPlan;
+  showNextPlan();
+}
+// What's scheduled now, as the first line of the timeline (2026-12-22).
+function scheduledHtml(p) {
+  const closed = ['joined', 'not_interested', 'do_not_contact', 'licensed_elsewhere', 'no_response'].includes(p.stage);
+  let what;
+  if (p.hot) what = `<b>Scheduled</b> · Hot: contact every day${p.next_action ? ` · ${esc(p.next_action)}` : ''}`;
+  else if (p.next_action) what = `<b>Scheduled</b> · ${esc(p.next_action)}`;
+  else if (closed) return '';
+  else what = '<b>Nothing scheduled</b> · <span class="muted">no follow-up set</span>';
+  const when = p.hot ? '' : p.next_action ? `<div class="when ${p.next_action_at && String(p.next_action_at).slice(0, 10) < todayIso() ? 'overdue' : ''}">${esc(dueWords(p.next_action_at))}${p.owner_name ? ` · ${esc(p.owner_name)}` : ''}</div>` : '';
+  return `<ul class="timeline" style="margin-bottom:6px"><li class="sched"><div>${what}</div>${when}</li></ul>`;
+}
+// The follow-up saving this contact will leave, from the form (logTouch uses it too).
+function plannedNext() {
+  const channel = chipVal('log-channel');
+  const nextSel = document.getElementById('log-next-at').value;
+  const nextTxt = document.getElementById('log-next').value.trim();
+  const direction = channel === 'note' ? 'none' : chipVal('log-dir');
+  // Every contact sets the next step: in 3 days unless picked otherwise (since 2026-12-01; was tomorrow), so no one
+  // is reached twice in a day (John Adams, 2026-11-23). A meeting's next step is
+  // the thank-you text, today, unless one is typed.
+  if (channel === 'meeting' && !nextTxt && nextSel !== 'none' && !['joined', 'not_interested', 'do_not_contact'].includes(CURRENT.stage)) return { next_action: 'Send a thank-you text', next_action_at: todayIso() };
+  if (nextSel === 'none') return { next_action: null, next_action_at: null };
+  // Calling, emailing or meeting someone who texted answers them: "Reply to their text" becomes "Follow up" (2026-11-30)
+  const answered = channel !== 'note' && direction === 'out' && /^Reply to their text/i.test(CURRENT.next_action || '');
+  return { next_action: nextTxt || (answered ? 'Follow up' : CURRENT.next_action) || 'Follow up', next_action_at: plusDays(+nextSel || 3) };
+}
+// Says before saving whether the follow-up already scheduled is kept, moved or replaced (2026-12-22).
+function showNextPlan() {
+  const el = document.getElementById('log-next-help'); if (!el || !CURRENT) return;
+  const p = CURRENT, n = plannedNext(), now = followUpNow(p);
+  const newWords = n.next_action ? `<b>${esc(n.next_action)}</b>, ${esc(dueWords(n.next_action_at))}` : '';
+  let msg;
+  if (!now) msg = n.next_action ? `Nothing is scheduled now. Saving schedules ${newWords}.` : 'Nothing is scheduled now, and saving leaves it that way.';
+  else if (!n.next_action) msg = `Scheduled now: <b>${esc(now)}</b>. Saving <b>removes</b> it; no follow-up will be scheduled.`;
+  else if (n.next_action === p.next_action && n.next_action_at === String(p.next_action_at || '').slice(0, 10)) msg = `Scheduled now: <b>${esc(now)}</b>. Saving keeps it as it is.`;
+  else if (n.next_action === p.next_action) msg = `Scheduled now: <b>${esc(now)}</b>. Saving keeps that step and <b>moves</b> it: ${newWords}.`;
+  else msg = `Scheduled now: <b>${esc(now)}</b>. Saving <b>replaces</b> it with ${newWords}. A recruit has one follow-up at a time.`;
+  el.innerHTML = msg;
 }
 const chipVal = id => document.querySelector(`#${id} .chip.on`)?.dataset.v || null;
 
@@ -649,20 +722,9 @@ async function saveStage() {
 }
 async function logTouch() {
   const channel = chipVal('log-channel');
-  const nextSel = document.getElementById('log-next-at').value;
-  const nextTxt = document.getElementById('log-next').value.trim();
   const body = { channel, direction: channel === 'note' ? 'none' : chipVal('log-dir'),
-    outcome: channel === 'call' ? chipVal('log-outcome') : null, body: document.getElementById('log-body').value.trim() || null };
-  // Every contact sets the next step: in 3 days unless picked otherwise (since 2026-12-01; was tomorrow), so no one
-  // is reached twice in a day (John Adams, 2026-11-23). A meeting's next step is
-  // the thank-you text, today, unless one is typed.
-  if (channel === 'meeting' && !nextTxt && nextSel !== 'none' && !['joined', 'not_interested', 'do_not_contact'].includes(CURRENT.stage)) { body.next_action = 'Send a thank-you text'; body.next_action_at = todayIso(); }
-  else if (nextSel === 'none') { body.next_action = null; body.next_action_at = null; }
-  else {
-    // Calling, emailing or meeting someone who texted answers them: "Reply to their text" becomes "Follow up" (2026-11-30)
-    const answered = channel !== 'note' && body.direction === 'out' && /^Reply to their text/i.test(CURRENT.next_action || '');
-    body.next_action = nextTxt || (answered ? 'Follow up' : CURRENT.next_action) || 'Follow up'; body.next_action_at = plusDays(+nextSel || 3);
-  }
+    outcome: channel === 'call' ? chipVal('log-outcome') : null, body: document.getElementById('log-body').value.trim() || null,
+    ...plannedNext() };
   try {
     const r = await Auth.api(`/recruit-pipeline/prospects/${CURRENT.id}/touches`, { method: 'POST', body: JSON.stringify(body) });
     toast(r.stage !== CURRENT.stage ? `Saved — now ${SUMMARY.labels[r.stage]}` : 'Saved'); afterChange();
@@ -726,6 +788,8 @@ async function afterChange() {
 function editContact() {
   const p = CURRENT;
   document.getElementById('contact-edit').innerHTML = `<div class="grid2" style="margin-top:8px">
+    <div class="control"><label>First name</label><input id="e-first" value="${esc(p.first_name || '')}"></div>
+    <div class="control"><label>Last name</label><input id="e-last" value="${esc(p.last_name || '')}"></div>
     <div class="control"><label>Phone</label><input id="e-phone" value="${esc(p.phone_e164 ? fmtPhone(p.phone_e164) : p.phone_raw || '')}"></div>
     <div class="control"><label>Email</label><input id="e-email" type="email" value="${esc(p.email || '')}"></div>
     <div class="control"><label>Street</label><input id="e-addr" value="${esc(p.address1 || '')}"></div>
@@ -745,8 +809,9 @@ async function setKind(experienced) {
 async function saveContact() {
   const v = id => document.getElementById(id).value.trim();
   try {
+    if (!v('e-first') || !v('e-last')) { toast('A first and last name are needed.'); return; }
     await Auth.api(`/recruit-pipeline/prospects/${CURRENT.id}`, { method: 'PATCH', body: JSON.stringify({
-      phone: v('e-phone'), email: v('e-email'), address1: v('e-addr'), city: v('e-city'), zip: v('e-zip'), office_phrase: v('e-office'), brokerage: v('e-brokerage'), license_number: v('e-license'), referred_by: v('e-ref') }) });
+      first_name: v('e-first'), last_name: v('e-last'), phone: v('e-phone'), email: v('e-email'), address1: v('e-addr'), city: v('e-city'), zip: v('e-zip'), office_phrase: v('e-office'), brokerage: v('e-brokerage'), license_number: v('e-license'), referred_by: v('e-ref') }) });
     toast('Saved'); afterChange();
   } catch (e) { toast(e.message); }
 }
