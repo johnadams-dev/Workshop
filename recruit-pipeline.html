@@ -292,7 +292,7 @@ async function renderToday() {
       + section(`🌤 Warm: look every day, touch every week (${warmDue.length} due)`,
         `Considering a change, or in touch without anything urgent. Look at the list daily; anyone with no call, text, email or letter in ${d.warmTouchDays} days is due a touch, even just "thinking of you."`,
         warm, warm.map(p => card(p, warmLine(p), p.touch_due ? '' : ' done')).join(''))
-      + (d.prospects.length ? `<div class="box"><h3>Due today or overdue (${d.prospects.length})</h3><div class="list">${d.prospects.map(p =>
+      + (d.prospects.length ? `<div class="box"><h3>Due today or overdue (${d.prospects.length})</h3><div class="small muted" style="margin-bottom:8px">Calls are for licensed recruits; people who have only applied get texts and letters. After a letter and ${d.noResponseTries || 3} tries on different days with no answer, they move to No response on their own (the weekly licensee check still watches for them).</div><div class="list">${d.prospects.map(p =>
           card(p, `${esc(p.next_action || '')} · <span class="${p.next_action_at < d.today ? 'overdue' : ''}">due ${fmtDate(p.next_action_at)}</span>`)).join('')}</div></div>`
         : `<div class="empty">Nothing ${hot.length || warm.length ? 'else ' : ''}due${mine ? ' for you' : ''}. ${mine ? `<a href="#" onclick="TODAY_OWNER='';renderToday();return false">See everyone's</a>` : ''}</div>`);
   } catch (e) { document.getElementById('today-list').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
@@ -417,6 +417,7 @@ function drawDrawer({ prospect: p, touches, household }) {
           ${isExp(p) ? `<div class="kv"><b>Current brokerage</b>${esc(p.employer_name || 'Not recorded')}${p.license_number ? `<div class="small muted">${esc(p.license_number)}</div>` : ''}</div>` : ''}
           <div class="kv"><b>Source</b>${esc(SOURCE_LABELS[p.source] || p.source)}${p.referred_by ? `<div class="small">Referred by ${esc(p.referred_by)}</div>` : ''}${p.imported_from ? `<div class="small muted">Imported from the New Licensees sheet (${esc(p.imported_from.replace('sheet:', ''))} tab)</div>` : ''}${p.eligibility_date ? `<div class="small muted">Eligible to test ${fmtDate(p.eligibility_date)}${p.dbpr_transaction === '1046' ? ' (by endorsement)' : p.dbpr_transaction === '1011' ? ' (mutual recognition)' : ''}</div>` : ''}</div>
           ${p.licensed_at && !isExp(p) ? `<div class="kv"><b>Licensed</b>${fmtDate(p.licensed_at)} ${esc(p.license_number || '')}<div class="small">${esc(p.employer_name || 'No brokerage yet')}</div></div>` : ''}
+          ${p.license_number && !p.licensed_at && !isExp(p) ? `<div class="kv"><b>License</b>${esc(p.license_number)}</div>` : ''}
           ${p.office_phrase ? `<div class="kv"><b>Nearest office (letter)</b>${esc(p.office_phrase)}</div>` : ''}
         </div>
         <div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button class="btn sm" onclick="editContact()">Edit contact details</button>
@@ -568,6 +569,15 @@ async function sendOneText() {
   } catch (e) { toast(e.message); }
 }
 
+// "Clear": their text needs no reply. Nothing is sent; their next text brings them back.
+async function clearText(id, btn) {
+  btn.disabled = true;
+  try {
+    await Auth.api(`/recruit-pipeline/prospects/${id}/clear-text`, { method: 'POST' });
+    toast('Cleared. Their next text will bring them back.');
+    renderTexts();
+  } catch (e) { btn.disabled = false; toast(e.message || 'Could not clear it.'); }
+}
 let TEXTS_OWNER = 'mine';
 async function renderTexts() {
   const v = document.getElementById('view');
@@ -586,7 +596,8 @@ async function renderTexts() {
       <div class="box"><h3>Waiting for a reply from us (${unanswered.length})</h3>
         ${unanswered.length ? unanswered.map(c => `<div class="card" style="margin-bottom:6px"><div class="who" onclick="openProspect(${c.id}, 'text')">
           <div class="name">${esc(c.full_name)}</div><div class="meta">"${esc(String(c.last_body || '').slice(0, 160))}" · ${fmtWhen(c.last_at)}${c.owner_name ? ` · ${esc(c.owner_name)}` : ''}</div></div>
-          <div class="act"><button class="btn sm primary" onclick="openProspect(${c.id}, 'text')">Reply</button></div></div>`).join('') : '<p class="small muted">Nobody is waiting on us.</p>'}
+          <div class="act"><button class="btn sm primary" onclick="openProspect(${c.id}, 'text')">Reply</button>
+            <button class="btn sm" title="Their text needs no reply: take them off this list" onclick="clearText(${c.id}, this)">Clear</button></div></div>`).join('') : '<p class="small muted">Nobody is waiting on us.</p>'}
       </div>
       <div class="box"><h3>Due today (${d.due.length})</h3>
         ${d.due.length ? `<p class="small muted" style="margin-bottom:8px">A draft for each person from the suggested template — change any of them, untick anyone you'd rather call, then send.</p>
@@ -720,6 +731,7 @@ function editContact() {
     <div class="control"><label>Street</label><input id="e-addr" value="${esc(p.address1 || '')}"></div>
     <div class="control"><label>City / Zip</label><div style="display:flex;gap:6px"><input id="e-city" value="${esc(p.city || '')}"><input id="e-zip" value="${esc(p.zip || '')}" style="max-width:90px"></div></div>
     <div class="control"><label>Current brokerage</label><input id="e-brokerage" value="${esc(p.employer_name || '')}"></div>
+    <div class="control"><label>License number</label><input id="e-license" value="${esc(p.license_number || '')}" placeholder="SL3456789"></div>
     <div class="control"><label>Referred by</label><input id="e-ref" value="${esc(p.referred_by || '')}"></div>
     <div class="control" style="grid-column:1/-1"><label>Nearest office sentence (for letters)</label><input id="e-office" value="${esc(p.office_phrase || '')}"></div>
   </div><div style="margin-top:8px"><button class="btn primary sm" onclick="saveContact()">Save details</button></div>`;
@@ -734,7 +746,7 @@ async function saveContact() {
   const v = id => document.getElementById(id).value.trim();
   try {
     await Auth.api(`/recruit-pipeline/prospects/${CURRENT.id}`, { method: 'PATCH', body: JSON.stringify({
-      phone: v('e-phone'), email: v('e-email'), address1: v('e-addr'), city: v('e-city'), zip: v('e-zip'), office_phrase: v('e-office'), brokerage: v('e-brokerage'), referred_by: v('e-ref') }) });
+      phone: v('e-phone'), email: v('e-email'), address1: v('e-addr'), city: v('e-city'), zip: v('e-zip'), office_phrase: v('e-office'), brokerage: v('e-brokerage'), license_number: v('e-license'), referred_by: v('e-ref') }) });
     toast('Saved'); afterChange();
   } catch (e) { toast(e.message); }
 }
@@ -760,6 +772,7 @@ function addProspectForm(kind) {
       <div class="control"><label for="a-phone">Phone</label><input id="a-phone"></div>
       <div class="control"><label for="a-email">Email</label><input id="a-email" type="email"></div>
       <div class="control" id="a-brokerage-wrap"><label for="a-brokerage">Current brokerage</label><input id="a-brokerage" placeholder="Where they work now"></div>
+      <div class="control"><label for="a-license">License number <span class="muted">(if licensed)</span></label><input id="a-license" placeholder="SL3456789"></div>
       <div class="control"><label for="a-ref">Referred by</label><input id="a-ref" placeholder="Agent, staff member or friend"></div>
       <div class="control"><label for="a-addr">Street</label><input id="a-addr"></div>
       <div class="control"><label for="a-city">City / Zip</label><div style="display:flex;gap:6px"><input id="a-city"><input id="a-zip" aria-label="Zip" style="max-width:90px"></div></div>
@@ -788,7 +801,7 @@ async function addProspect() {
   const v = id => document.getElementById(id).value.trim();
   try {
     const r = await Auth.api('/recruit-pipeline/prospects', { method: 'POST', body: JSON.stringify({
-      kind: ADD_KIND, brokerage: ADD_KIND === 'experienced' ? v('a-brokerage') : '', referred_by: v('a-ref'),
+      kind: ADD_KIND, brokerage: ADD_KIND === 'experienced' ? v('a-brokerage') : '', license_number: v('a-license'), referred_by: v('a-ref'),
       first_name: v('a-first'), last_name: v('a-last'), phone: v('a-phone'), email: v('a-email'), address1: v('a-addr'),
       city: v('a-city'), zip: v('a-zip'), source: v('a-source'), owner_staff_id: v('a-owner') || null, note: v('a-note'),
       lead: leadVal('a-lead'), in_campaign: document.getElementById('a-camp').checked }) });
