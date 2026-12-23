@@ -171,7 +171,8 @@
       </div>
       <div id="agreeBox" hidden style="margin-top:14px">
         <label>Which Form Simplicity transaction?</label>
-        <div class="hint" style="margin-bottom:6px">If Shirley already made this buyer's brokerage agreement, the contract goes into that same transaction so their files stay together.</div>
+        <div class="hint" style="margin-bottom:6px">If you already have a transaction for this property (an earlier offer or your listing), or Shirley made this buyer's brokerage agreement, the contract goes into it: the files stay together and Form Simplicity fills in what it already knows.</div>
+        <div class="hint" id="agreeNote"></div>
         <div id="agreeList"></div>
       </div>
     </div>
@@ -237,7 +238,7 @@
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  const state = { mode: "offer", facts: {}, sources: {}, answers: {}, listing: null, asked: [], built: false, agreements: [], useTransaction: "" };
+  const state = { mode: "offer", facts: {}, sources: {}, answers: {}, listing: null, asked: [], built: false, agreements: [], propertyTxns: [], txnNote: "", useTransaction: "" };
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const money = (n) => (n == null || n === "" || isNaN(Number(n)) ? "" : "$" + Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 }));
   const INPUT_TYPE = { year: "number", money: "number", number: "number", date: "date", email: "email", phone: "tel" };
@@ -271,6 +272,8 @@
     for (const k of ["buyerName", "buyerEmail", "buyerCell"]) if (state.answers[k] != null) keep[k] = state.answers[k];
     state.answers = keep;
     state.asked = []; state.built = false; state.listPrice = undefined; state.runId = undefined;
+    // A new property: its own Form Simplicity transactions, picked afresh
+    state.propertyTxns = []; state.txnNote = ""; state.agreeTouched = false; state.useTransaction = "";
     clearTimeout(pollTimer);
     $("ruleQs").innerHTML = $("offerQs").innerHTML = $("elseList").innerHTML = $("docsList").innerHTML = "";
     $("runCard").hidden = true; $("createMsg").textContent = "";
@@ -317,6 +320,7 @@
       $("factsBox").hidden = false;
       renderDocs();
       setMode("offer");
+      loadPropertyTxns();
     }
   }
   $("lookupBtn").addEventListener("click", () => lookup());
@@ -554,40 +558,66 @@
     } catch (e) { $("fsNote").innerHTML = noteHtml("error", e.message); $("whoCard").hidden = false; }
   }
 
-  // ── The buyer agreement's transaction (John Adams, 2026-11-15) ──
-  // An EBBA Shirley made for this agent: the offer goes into that transaction.
-  // Picked for the agent when the buyer's last name matches; they can change it.
+  // ── Which Form Simplicity transaction (buyer agreements: John Adams, 2026-11-15;
+  // the agent's transactions at the property: 2026-12-23) ──
+  // A buyer agreement Shirley made for this agent, or a transaction the agent already has
+  // at this address (an earlier offer, their own listing): the offer goes into it, so the
+  // file stays together and Form Simplicity fills in what it already knows. One is picked
+  // for the agent when it fits the buyer; they can change it.
   const offerJoins = () => (state.mode === "offer" && state.useTransaction) || undefined;
   const lastName = (s) => String(s || "").trim().split(/\s+/).pop().toLowerCase().replace(/[^a-z]/g, "");
+  const lastNames = (s) => String(s || "").toLowerCase().split(/\s+(?:and|&)\s+|,\s*/).map(lastName).filter(Boolean);
   async function loadAgreements() {
     state.agreements = []; state.useTransaction = ""; state.agreeTouched = false;
     try {
       const r = await Auth.api("/contract-prep/buyer-agreements" + (state.agentId ? `?agentId=${encodeURIComponent(state.agentId)}` : ""));
       state.agreements = r.agreements || [];
     } catch (_) { state.agreements = []; }
-    renderAgreements();
+    if (state.facts.address) return loadPropertyTxns();
+    renderAgreements(); autoPickAgreement();
   }
+  async function loadPropertyTxns() {
+    const mine = (state.txnSeq = (state.txnSeq || 0) + 1);
+    state.propertyTxns = []; state.txnNote = state.mode === "offer" ? "Checking your Form Simplicity transactions for this address…" : "";
+    renderAgreements();
+    let r;
+    try { r = await Auth.api("/contract-prep/property-transactions", { body: { facts: { address: state.facts.address, unit: state.facts.unit }, agentId: state.agentId } }); }
+    catch (_) { r = { transactions: [], error: "Couldn't check Form Simplicity for a transaction at this address just now." }; }
+    if (mine !== state.txnSeq) return;
+    state.propertyTxns = r.transactions || [];
+    state.txnNote = r.error || "";
+    renderAgreements(); autoPickAgreement();
+  }
+  // A listing, a purchase with no buyer yet, or the same buyer's
+  const fitsBuyer = (t) => t.kind === "listing" || !(t.buyers || []).length
+    || (t.buyers || []).some((b) => lastNames(b).some((n) => lastNames(state.answers.buyerName).includes(n)));
   function autoPickAgreement() {
-    if (state.agreeTouched || !state.agreements.length) return;
+    if (state.agreeTouched || state.mode !== "offer") return;
     const ln = lastName(state.answers.buyerName);
-    const hit = ln ? state.agreements.find((a) => String(a.buyer || "").toLowerCase().split(/\s+(?:and|&)\s+|,\s*/).some((n) => lastName(n) === ln)) : null;
+    const hit = (state.propertyTxns || []).find(fitsBuyer)
+      || (ln ? state.agreements.find((a) => lastNames(a.buyer).includes(ln)) : null);
     const want = hit ? hit.fsTransId : "";
     if (want !== state.useTransaction) { state.useTransaction = want; renderAgreements(); replanSoon(); }
   }
   function renderAgreements() {
-    const show = state.mode === "offer" && state.agreements.length > 0;
+    const day = (d) => (d && !isNaN(new Date(d)) ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "");
+    const here = (state.propertyTxns || []).map((t) => ({ id: t.fsTransId, buyer: t.buyers?.length ? t.buyers.join(" and ") : "",
+      text: `<b>${esc(t.name)}</b> <span class="hint">(${t.kind === "listing" ? "your listing of this property" : t.buyers?.length ? `purchase, buyer ${esc(t.buyers.join(" and "))}` : "purchase transaction"} at this address${day(t.updated) ? `, updated ${esc(day(t.updated))}` : ""})</span>` }));
+    const ebbas = state.agreements.filter((a) => !here.some((h) => h.id === a.fsTransId)).map((a) => ({ id: a.fsTransId, buyer: a.buyer,
+      text: `<b>${esc(a.buyer || a.name)}</b> — add it to "${esc(a.name)}" <span class="hint">(buyer agreement, ${esc(day(a.createdAt))})</span>` }));
+    const all = [...here, ...ebbas];
+    const show = state.mode === "offer" && (all.length > 0 || !!state.txnNote);
     $("agreeBox").hidden = !show;
     if (!show) return;
-    const day = (d) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-    $("agreeList").innerHTML = state.agreements.map((a) => `<label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0;font-weight:400">
-        <input type="radio" name="agree" value="${esc(a.fsTransId)}" ${state.useTransaction === a.fsTransId ? "checked" : ""}>
-        <span><b>${esc(a.buyer || a.name)}</b> — add it to "${esc(a.name)}" <span class="hint">(buyer agreement, ${esc(day(a.createdAt))})</span></span></label>`).join("")
+    $("agreeNote").textContent = state.txnNote || "";
+    $("agreeList").innerHTML = !all.length ? "" : all.map((o) => `<label style="display:flex;gap:8px;align-items:flex-start;margin:4px 0;font-weight:400">
+        <input type="radio" name="agree" value="${esc(o.id)}" ${state.useTransaction === o.id ? "checked" : ""}><span>${o.text}</span></label>`).join("")
       + `<label style="display:flex;gap:8px;align-items:center;margin:4px 0;font-weight:400"><input type="radio" name="agree" value="" ${state.useTransaction ? "" : "checked"}> <span>Start a new transaction</span></label>`;
     for (const r of $("agreeList").querySelectorAll("input[name=agree]")) r.addEventListener("change", () => {
       state.agreeTouched = true; state.useTransaction = r.value;
-      const a = state.agreements.find((x) => x.fsTransId === r.value);
-      // An empty buyer box takes the agreement's buyer
-      if (a && a.buyer && !String(state.answers.buyerName || "").trim()) { state.answers.buyerName = a.buyer; $("b-name").value = a.buyer; }
+      const o = all.find((x) => x.id === r.value);
+      // An empty buyer box takes the transaction's buyer
+      if (o && o.buyer && !String(state.answers.buyerName || "").trim()) { state.answers.buyerName = o.buyer; $("b-name").value = o.buyer; }
       replanSoon();
     });
   }
