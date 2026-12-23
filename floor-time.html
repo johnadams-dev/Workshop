@@ -1275,9 +1275,17 @@ function fmtDate(iso) {
   return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+// Window times are Eastern wall-clock time in the boxes; the server reads them that way (2026-12-23).
+function easternInput(d) {
+  return d.toLocaleString('sv-SE', { timeZone: 'America/New_York' }).replace(' ', 'T').slice(0, 16); // datetime-local format
+}
 function fmtDateInput(iso) {
   if (!iso) return '';
-  return new Date(iso).toISOString().slice(0, 16); // datetime-local format
+  return easternInput(new Date(iso));
+}
+function fmtDateTime(iso) {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
 function renderPeriodArea() {
@@ -1305,7 +1313,7 @@ function renderPeriodArea() {
               <input type="datetime-local" id="cp-opens" value="${defaultOpens()}">
             </div>
             <div class="form-field" style="flex:1">
-              <label>Availability Window Closes</label>
+              <label>Availability Window Closes (Eastern; closes on its own)</label>
               <input type="datetime-local" id="cp-closes" value="${defaultCloses()}">
             </div>
           </div>
@@ -1341,11 +1349,11 @@ function renderPeriodArea() {
         <div class="period-meta">
           <div class="period-meta-item">
             <div class="pmeta-label">Window Opens</div>
-            <div class="pmeta-val">${fmtDate(period.opens_at)}</div>
+            <div class="pmeta-val">${fmtDateTime(period.opens_at)}</div>
           </div>
           <div class="period-meta-item">
             <div class="pmeta-label">Window Closes</div>
-            <div class="pmeta-val">${fmtDate(period.closes_at)}</div>
+            <div class="pmeta-val">${fmtDateTime(period.closes_at)}</div>
           </div>
           <div class="period-meta-item">
             <div class="pmeta-label">Eligible Agents</div>
@@ -1430,7 +1438,7 @@ function buildStatusActions(period, canEdit) {
   if (status === 'open') return `
     <div class="period-actions">
       <button class="btn-secondary" id="btn-close-period">Close Availability Window</button>
-      <span style="font-size:12px;color:var(--muted)">Closing the window prevents new submissions and prepares the period for scheduling.</span>
+      <span style="font-size:12px;color:var(--muted)">The window closes on its own at ${fmtDateTime(period.closes_at)} (Eastern), or close it now. Closing it prevents new submissions and prepares the period for scheduling.</span>
     </div>`;
   if (status === 'closed') return `
     <div class="period-actions">
@@ -1510,13 +1518,13 @@ async function advancePeriod(periodId, newStatus) {
 }
 
 function defaultOpens() {
-  return new Date().toISOString().slice(0, 16);
+  return easternInput(new Date());
 }
 
 function defaultCloses() {
   const d = new Date();
   d.setDate(d.getDate() + 14);
-  return d.toISOString().slice(0, 16);
+  return easternInput(d);
 }
 
 function capitalize(s) {
