@@ -34,6 +34,10 @@ table.list tr.click:hover{background:var(--ws-bg)}
 .pill.done{background:var(--ws-green-bg);color:var(--ws-green)}
 .pill.partial,.pill.failed{background:var(--ws-red-bg);color:var(--ws-red)}
 .pill.todo{background:var(--ws-blue-bg);color:var(--ws-blue)}
+.fs{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:10px;border:1px solid var(--ws-border);color:var(--muted);white-space:nowrap}
+.fs.complete{border-color:var(--ws-green);color:var(--ws-green)}
+.fs.incomplete,.fs.rejected{border-color:var(--ws-red);color:var(--ws-red)}
+.fs.in-review{border-color:var(--ws-amber);color:var(--ws-amber)}
 .row{border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;background: var(--ws-surface)}
 .row.has-note{border-left:4px solid var(--amber)}
 .row-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
@@ -100,13 +104,30 @@ function denied(e) {
 // ── All reviews ──
 // Office and agent filters; kept for this tab so they're still set on the way back from a review
 const NO_OFFICE = "-", PAGE = 100;
-let reviews = [], shown = PAGE, filter = { office: "", agent: "" };
+// What to show (2026-12-23): Ready for review by default — reviewed by Shirley, no manager has
+// sent or set aside her notes, and the file isn't Complete in Form Simplicity
+const SHOW = [["ready", "Ready for review"], ["sent", "Notes sent to Form Simplicity"], ["fs_open", "Open in Form Simplicity"], ["fs_complete", "Complete in Form Simplicity"],
+  ["not_sent", "Not sent"], ["failed", "Shirley couldn't review"], ["working", "Waiting for Shirley"], ["all", "All reviews"]];
+const fsDone = (x) => ["Complete", "Approved"].includes(x.fs_status);
+const SHOW_TEST = {
+  ready: (x) => x.status === "reviewed" && !["waiting", "posting", "done", "dismissed"].includes(x.post_status) && !fsDone(x),
+  sent: (x) => ["waiting", "posting", "done", "partial"].includes(x.post_status),
+  fs_open: (x) => x.status === "reviewed" && !fsDone(x),
+  fs_complete: fsDone,
+  not_sent: (x) => x.post_status === "dismissed",
+  failed: (x) => x.status === "failed",
+  working: (x) => ["queued", "working"].includes(x.status),
+  all: () => true,
+};
+const fsPill = (st, at) => st ? `<span class="fs ${esc(st.toLowerCase().replace(/\s+/g, "-"))}" title="${at ? `Form Simplicity status, checked ${esc(when(at))}` : "Form Simplicity status"}">FS: ${esc(st)}</span>` : "";
+let reviews = [], shown = PAGE, filter = { show: "ready", office: "", agent: "" };
 try { filter = { ...filter, ...JSON.parse(sessionStorage.getItem("shirley_review_filter") || "{}") }; } catch { /* start unfiltered */ }
 
 async function loadList() {
   try { reviews = (await Auth.api("/shirley-review/reviews")).reviews || []; } catch (e) { return denied(e); }
   main.innerHTML = `<div class="card"><h2>Shirley's reviews</h2><p class="sub" style="margin-bottom:10px">Open a reviewed file to check Shirley's notes and send them to its Form Simplicity checklist.</p>
     <div class="filters">
+      <label>Show<select id="f-show" onchange="setFilter('show', this.value)"></select></label>
       <label>Office<select id="f-office" onchange="setFilter('office', this.value)"></select></label>
       <label>Agent<select id="f-agent" onchange="setFilter('agent', this.value)"></select></label>
       <button class="btn btn-secondary" id="f-clear" onclick="clearFilter()">Clear</button>
@@ -117,10 +138,11 @@ async function loadList() {
 
 const officeOf = (x) => x.office || NO_OFFICE;
 function setFilter(k, v) { filter[k] = v; shown = PAGE; renderList(); }
-function clearFilter() { filter = { office: "", agent: "" }; shown = PAGE; renderList(); }
+function clearFilter() { filter = { show: "ready", office: "", agent: "" }; shown = PAGE; renderList(); }
 function showMore() { shown += PAGE; renderList(); }
 
 function renderList() {
+  if (!SHOW_TEST[filter.show]) filter.show = "ready";
   const offices = [...new Set(reviews.map(officeOf))].filter((o) => o !== NO_OFFICE).sort().map((o) => [o, o]);
   if (reviews.some((x) => !x.office)) offices.push([NO_OFFICE, "Office not found"]);
   if (!offices.some(([v]) => v === filter.office)) filter.office = "";
@@ -130,24 +152,25 @@ function renderList() {
   if (!agents.some(([v]) => v === filter.agent)) filter.agent = "";
   sessionStorage.setItem("shirley_review_filter", JSON.stringify(filter));
   const fill = (elId, all, opts, sel) => { document.getElementById(elId).innerHTML = [["", all], ...opts].map(([v, t]) => `<option value="${esc(v)}" ${v === sel ? "selected" : ""}>${esc(t)}</option>`).join(""); };
+  document.getElementById("f-show").innerHTML = SHOW.map(([v, t]) => `<option value="${v}" ${v === filter.show ? "selected" : ""}>${esc(t)} (${reviews.filter(SHOW_TEST[v]).length})</option>`).join("");
   fill("f-office", "All offices", offices, filter.office);
   fill("f-agent", "All agents", agents, filter.agent);
-  const on = !!(filter.office || filter.agent);
+  const on = !!(filter.office || filter.agent || filter.show !== "ready");
   document.getElementById("f-clear").style.display = on ? "" : "none";
 
-  const list = reviews.filter((x) => (!filter.office || officeOf(x) === filter.office) && (!filter.agent || x.agent_key === filter.agent));
+  const list = reviews.filter((x) => SHOW_TEST[filter.show](x) && (!filter.office || officeOf(x) === filter.office) && (!filter.agent || x.agent_key === filter.agent));
   const rows = list.slice(0, shown).map((x) => {
     const state = x.post_status ? `<span class="pill ${esc(x.post_status)}">${esc(POST_LABEL[x.post_status] || x.post_status)}</span>`
       : x.status === "reviewed" ? `<span class="pill todo">Ready for you</span>` : `<span class="pill">${esc(x.status)}</span>`;
     const click = x.status === "reviewed" ? `class="click" onclick="location.href='?id=${x.id}'"` : "";
     return `<tr ${click}><td>${esc(when(x.received_at))}</td><td><b>${esc(x.transaction)}</b><div class="row-meta">${esc(x.review_type)} · ${esc(x.agent_name)}${x.office ? ` · ${esc(x.office)}` : ""}</div></td>
-      <td>${x.status === "reviewed" ? `${x.finding_count || 0} note${x.finding_count == 1 ? "" : "s"}` : esc((x.error || "").slice(0, 80))}</td><td>${state}</td></tr>`;
+      <td>${x.status === "reviewed" ? `${x.finding_count || 0} note${x.finding_count == 1 ? "" : "s"}` : esc((x.error || "").slice(0, 80))}</td><td>${state} ${fsPill(x.fs_status, x.fs_status_at)}</td></tr>`;
   }).join("");
   document.getElementById("list").innerHTML = rows
     ? `<p class="sub">${list.length} review${list.length === 1 ? "" : "s"}${list.length > shown ? `, newest ${shown} shown` : ""}</p>
       <table class="list"><tr><th>Submitted</th><th>File</th><th>Shirley</th><th></th></tr>${rows}</table>
       ${list.length > shown ? `<div style="text-align:center;margin-top:12px"><button class="btn btn-secondary" onclick="showMore()">Show more</button></div>` : ""}`
-    : `<div class="empty">${on ? "No reviews match." : "No reviews yet."}</div>`;
+    : `<div class="empty">${filter.show === "ready" && !filter.office && !filter.agent ? "Nothing is waiting for review." : on ? "No reviews match." : "No reviews yet."}</div>`;
 }
 
 // ── One review ──
@@ -183,7 +206,7 @@ function render() {
     ${data.unplaced.map((f) => `<div class="evidence" style="font-size:13px;color:var(--text)"><span class="sev ${esc(f.severity)}">${esc(f.severity)}</span><b>${esc(f.item)}:</b> ${esc(f.note)} <span style="color:var(--muted)">(${esc(f.evidence)})</span></div>`).join("")}</div>` : "";
   main.innerHTML = `
     <div class="card"><h2>${esc(rv.transaction)}</h2>
-      <div class="sub">${esc(rv.reviewType)} · ${esc(rv.agentName)} · submitted ${esc(when(rv.receivedAt))}${rv.reviewUrl ? ` · <a href="${esc(rv.reviewUrl)}" target="_blank" rel="noopener">Open in Form Simplicity</a>` : ""}</div>
+      <div class="sub">${rv.fsStatus ? `${fsPill(rv.fsStatus, rv.fsStatusAt)} ` : ""}${esc(rv.reviewType)} · ${esc(rv.agentName)} · submitted ${esc(when(rv.receivedAt))}${rv.reviewUrl ? ` · <a href="${esc(rv.reviewUrl)}" target="_blank" rel="noopener">Open in Form Simplicity</a>` : ""}</div>
       ${rv.facts ? `<p class="sub" style="margin-top:6px"><b>Facts:</b> ${esc(rv.facts)}</p>` : ""}
       ${(rv.dateProblems || []).length ? `<p class="sub" style="margin-top:6px;color:var(--red)"><b>Contract dates:</b> ${rv.dateProblems.map(esc).join("; ")}</p>` : ""}
       <p class="sub" style="margin-top:8px">Check each note, change the wording or the action, then send. Shirley puts the notes on the rows and marks the items you chose; nothing reaches the agent until you send. You still <b>Approve</b> or <b>Reject</b> the file in Form Simplicity.</p>
