@@ -78,6 +78,8 @@ body{font-size:14px;line-height:1.6}
 
 /* ── Browse filters ── */
 .browse-filters{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+.browse-filters input[type=search]{flex:1 1 240px;min-width:0;padding:7px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;background:var(--surface);color:var(--text);font-family:inherit}
+.search-count{font-size:12px;color:var(--muted);margin:-8px 0 12px}
 .browse-filters select{padding:7px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;background:var(--surface);color:var(--text);font-family:inherit;cursor:pointer}
 
 /* ── Feed ── */
@@ -244,6 +246,7 @@ body{font-size:14px;line-height:1.6}
     <!-- ── Browse tab ── -->
     <div id="tab-browse" style="display:none">
       <div class="browse-filters">
+        <input type="search" id="f-search" placeholder="Search open and completed items…" oninput="searchChanged()" aria-label="Search feedback">
         <select id="f-type-filter" onchange="renderFeed()">
           <option value="">All types</option>
           <option value="bug">Bug</option>
@@ -261,6 +264,7 @@ body{font-size:14px;line-height:1.6}
         <!-- Populated by buildToolOptionsHtml() from tools-directory.js — see script below. -->
         <select id="f-tool-filter" onchange="renderFeed()"></select>
       </div>
+      <div class="search-count" id="search-count" style="display:none"></div>
       <div class="feed" id="feed"><div class="empty">Loading…</div></div>
     </div>
   </div>
@@ -488,6 +492,24 @@ function mgrControlsHtml(item) {
     </div>`;
 }
 
+// Keyword search (John Adams, 2026-12-23): every word typed must appear
+// somewhere in the item: summary, description, what was done, tool, type,
+// status, or who sent or completed it. Searches open and completed items alike.
+function searchWords() {
+  return (document.getElementById('f-search').value || '').toLowerCase().split(/\s+/).filter(Boolean);
+}
+function matchesSearch(item, words) {
+  if (!words.length) return true;
+  const text = [item.summary, item.description, item.resolution_note, item.submitted_by, item.resolved_by,
+    TOOL_NAMES[item.tool_id] || item.tool_id, item.type, fmtStatus(item.status)].join(' ').toLowerCase();
+  return words.every(w => text.includes(w));
+}
+let searchTimer = null;
+function searchChanged() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(renderFeed, 200);
+}
+
 function renderFeed() {
   // renderFeed() fully replaces #feed's innerHTML every time it runs (filter
   // change, after a vote/status update, etc.), which destroys and recreates
@@ -502,15 +524,24 @@ function renderFeed() {
   const sf = document.getElementById('f-status-filter').value;
   const lf = document.getElementById('f-tool-filter').value;
 
+  const words = searchWords();
   const STATUS_ORDER = { open: 0, in_progress: 1, waiting: 2, resolved: 3 };
   const items = allItems
     .filter(i => (!tf || i.type === tf) && (!sf || i.status === sf) && (!lf || i.tool_id === lf))
+    .filter(i => matchesSearch(i, words))
     .sort((a, b) => (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9));
 
   const isMgr = ['manager', 'admin'].includes(userRole);
 
+  const countEl = document.getElementById('search-count');
+  countEl.style.display = words.length ? '' : 'none';
+  if (words.length) {
+    const done = items.filter(i => i.status === 'resolved').length;
+    countEl.textContent = `${items.length} match${items.length === 1 ? '' : 'es'}: ${items.length - done} open, ${done} completed`;
+  }
+
   if (!items.length) {
-    document.getElementById('feed').innerHTML = '<div class="empty">No items match the current filters.</div>';
+    document.getElementById('feed').innerHTML = `<div class="empty">${words.length ? 'Nothing matches that search.' : 'No items match the current filters.'}</div>`;
     return;
   }
 
