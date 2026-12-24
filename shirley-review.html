@@ -35,7 +35,7 @@ table.list tr.click:hover{background:var(--ws-bg)}
 .pill.partial,.pill.failed{background:var(--ws-red-bg);color:var(--ws-red)}
 .pill.todo{background:var(--ws-blue-bg);color:var(--ws-blue)}
 .fs{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:10px;border:1px solid var(--ws-border);color:var(--muted);white-space:nowrap}
-.fs.complete{border-color:var(--ws-green);color:var(--ws-green)}
+.fs.complete,.fs.approved,.fs.locked{border-color:var(--ws-green);color:var(--ws-green)}
 .fs.incomplete,.fs.rejected{border-color:var(--ws-red);color:var(--ws-red)}
 .fs.in-review{border-color:var(--ws-amber);color:var(--ws-amber)}
 .row{border:1px solid var(--border);border-radius:10px;padding:12px;margin-bottom:10px;background: var(--ws-surface)}
@@ -105,10 +105,11 @@ function denied(e) {
 // Office and agent filters; kept for this tab so they're still set on the way back from a review
 const NO_OFFICE = "-", PAGE = 100;
 // What to show (2026-12-23): Ready for review by default — reviewed by Shirley, no manager has
-// sent or set aside her notes, and the file isn't Complete in Form Simplicity
-const SHOW = [["ready", "Ready for review"], ["sent", "Notes sent to Form Simplicity"], ["fs_open", "Open in Form Simplicity"], ["fs_complete", "Complete in Form Simplicity"],
+// sent or set aside her notes, and the file isn't finished in Form Simplicity (Complete,
+// Approved, Rejected or Locked — FS shows Locked once a review is processed)
+const SHOW = [["ready", "Ready for review"], ["sent", "Notes sent to Form Simplicity"], ["fs_open", "Open in Form Simplicity"], ["fs_complete", "Finished in Form Simplicity"],
   ["not_sent", "Not sent"], ["failed", "Shirley couldn't review"], ["working", "Waiting for Shirley"], ["all", "All reviews"]];
-const fsDone = (x) => ["Complete", "Approved"].includes(x.fs_status);
+const fsDone = (x) => ["Complete", "Approved", "Rejected", "Locked"].includes(x.fs_status);
 const SHOW_TEST = {
   ready: (x) => x.status === "reviewed" && !["waiting", "posting", "done", "dismissed"].includes(x.post_status) && !fsDone(x),
   sent: (x) => ["waiting", "posting", "done", "partial"].includes(x.post_status),
