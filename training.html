@@ -47,8 +47,15 @@ h1.page { font-size: 22px; margin: 0 0 4px; }
 .class-head .when { font-family: var(--ws-mono); font-size: 12px; color: var(--ws-muted); text-transform: uppercase; letter-spacing: .06em; }
 .class-head h1 { margin: 2px 0 4px; font-size: 24px; color: var(--ws-navy); }
 .class-head .problem { font-style: italic; margin: 0 0 12px; }
-.layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
-@media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+.layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); grid-template-areas: "video side" "rest side"; gap: 14px 16px; align-items: start; }
+.area-video { grid-area: video; } .area-side { grid-area: side; } .area-rest { grid-area: rest; }
+.area-side { position: sticky; top: calc(var(--ws-header-h) + 12px); }
+@media (max-width: 860px) {
+  .layout { grid-template-columns: 1fr; grid-template-areas: "video" "side" "rest"; }
+  .area-side { position: static; }
+  .chapters { max-height: 300px; }
+}
+.vid-switch, .player { scroll-margin-top: calc(var(--ws-header-h) + 12px); }
 .player { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: var(--ws-r); overflow: hidden; }
 .player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .player .none { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; text-align: center; padding: 20px; }
@@ -78,7 +85,7 @@ h1.page { font-size: 22px; margin: 0 0 4px; }
 .qa .pending { margin-top: 6px; font-size: 13px; color: var(--ws-amber); }
 .ask-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-top: 10px; }
 .ask-row .ws-field { flex: 0 0 auto; }
-.ask-time { width: 92px; }
+.ws-field input.ask-time { width: 110px; }
 
 /* Edit form */
 .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
@@ -138,7 +145,9 @@ const embedUrl = (id, t) => `https://drive.google.com/file/d/${encodeURIComponen
 const driveUrl = (id, t) => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view${t ? `?t=${Math.floor(t)}` : ''}`;
 
 // Tools from the shared directory (names, links), for the "Tools in this class" chips
-const toolBySlug = () => Object.fromEntries((window.WORKSHOP_RESOURCES || []).map((t) => [t.slug, t]));
+// tools-directory.js declares WORKSHOP_RESOURCES as a global const (not on window)
+const directory = () => (typeof WORKSHOP_RESOURCES !== 'undefined' ? WORKSHOP_RESOURCES : []);
+const toolBySlug = () => Object.fromEntries(directory().map((t) => [t.slug, t]));
 const toolName = (slug) => toolBySlug()[slug]?.name || slug;
 function toolChips(slugs, { links } = {}) {
   const map = toolBySlug();
@@ -210,7 +219,7 @@ async function showList() {
     <p class="lede">Rewatch any weekly Workshop class, jump to the part you need, and ask a question about it. Answers show under the video for everyone.</p>
     <div class="toolbar">
       <input class="ws-input" id="q" type="search" placeholder="Search classes, chapters and tools…" oninput="renderList()" autocomplete="off">
-      <select class="ws-input" id="show" onchange="renderList()" style="flex:0 0 auto">
+      <select class="ws-input" id="show" onchange="renderList()" style="flex:0 0 auto;width:auto">
         <option value="">All classes</option>
         <option value="todo">Not watched yet</option>
         <option value="watched">Watched</option>
@@ -258,8 +267,8 @@ function renderList() {
   const started = words.length ? [] : matches.filter(({ c }) => c.mine && !c.mine.watchedAt && (c.driveFileId || c.overviewFileId));
   const rest = matches.filter((m) => !started.includes(m));
   box.innerHTML =
-    (started.length ? `<div class="section-label">Pick up where you left off</div><div class="grid">${started.map(card).join('')}</div><div class="section-label">All classes</div>` : '') +
-    `<div class="grid">${rest.map(card).join('')}</div>`;
+    (started.length ? `<div class="section-label">Pick up where you left off</div><div class="grid">${started.map(card).join('')}</div>` : '') +
+    (rest.length ? `${started.length ? '<div class="section-label">More classes</div>' : ''}<div class="grid">${rest.map(card).join('')}</div>` : '');
 }
 
 // ── One class ──────────────────────────────────────────────────────────────
@@ -294,7 +303,7 @@ async function showClass(key, startT) {
       ${c.problem ? `<p class="problem">“${esc(c.problem)}”</p>` : ''}
     </div>
     <div class="layout">
-      <div>
+      <div class="area-video">
         ${c.overviewFileId && c.driveFileId ? `<div class="vid-switch" role="tablist">
           <button type="button" role="tab" id="vs-overview" onclick="showVideo('overview')">Overview <span class="muted">· about 2 min</span></button>
           <button type="button" role="tab" id="vs-full" onclick="showVideo('full')">Full class${c.chapters?.length ? ' <span class="muted">· with chapters</span>' : ''}</button>
@@ -312,7 +321,9 @@ async function showClass(key, startT) {
         </div>
         ${videoFile(c) ? `<p class="small muted" style="margin:2px 0 0">Video not playing on your phone? Use <b>Open in Drive</b>.${c.overviewFileId && !c.driveFileId ? ' There\'s no full recording of this class: the overview was made from its transcript.' : ''}</p>` : ''}
 
-        ${c.summary ? `<div class="ws-panel" style="margin-top:14px"><div class="ws-panel-head"><span class="ws-panel-title">What's in this class</span></div><div class="ws-panel-body summary">${esc(c.summary)}</div></div>` : ''}
+      </div>
+      <div class="area-rest">
+        ${c.summary ? `<div class="ws-panel"><div class="ws-panel-head"><span class="ws-panel-title">What's in this class</span></div><div class="ws-panel-body summary">${esc(c.summary)}</div></div>` : ''}
         ${(c.tools || []).length ? `<div class="ws-panel"><div class="ws-panel-head"><span class="ws-panel-title">Tools in this class</span></div><div class="ws-panel-body"><div class="chips">${toolChips(c.tools, { links: true })}</div></div></div>` : ''}
 
         <div class="ws-panel" id="qaPanel">
@@ -340,7 +351,7 @@ async function showClass(key, startT) {
           </div>
         </div>
       </div>
-      <div>
+      <div class="area-side">
         ${(c.chapters || []).length && c.driveFileId ? `<div class="ws-panel"><div class="ws-panel-head"><span class="ws-panel-title">Chapters of the full class</span><span class="small muted">Tap to jump</span></div>
           <div class="ws-panel-body flush"><ul class="chapters" id="chapters">${c.chapters.map((ch, i) => `
             <li><button type="button" data-i="${i}" onclick="jump(${ch.t})"><span class="t">${fmtTime(ch.t)}</span><span>${esc(ch.title)}</span></button></li>`).join('')}</ul></div></div>`
@@ -369,7 +380,7 @@ function jump(t) {
   highlightChapter();
   const q = new URLSearchParams(location.search); q.set('t', t);
   history.replaceState(null, '', `${location.pathname}?${q}`);
-  $('player')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  (document.querySelector('.vid-switch') || $('player'))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 // Overview ⇄ full class (the full class picks up at the last chapter chosen)
 function showVideo(kind) {
@@ -500,7 +511,7 @@ async function showEdit(key) {
       c = r.class;
     } catch (e) { view.innerHTML = `<div class="ws-notice">${esc(e.message)}</div>`; return; }
   }
-  const tools = (window.WORKSHOP_RESOURCES || []).filter((t) => t.kind === 'workshop' && t.url && t.slug !== 'workshop')
+  const tools = directory().filter((t) => t.kind === 'workshop' && t.url && t.slug !== 'workshop')
     .sort((a, b) => a.name.localeCompare(b.name));
   const chText = (c.chapters || []).map((ch) => `${fmtTime(ch.t)} ${ch.title}`).join('\n');
   view.innerHTML = `
@@ -586,8 +597,8 @@ async function showReport() {
     <h1 class="page">Who's watched</h1>
     <p class="lede">✓ = the agent marked the class watched. A number = minutes they had it open without marking it. Active agents only.</p>
     <div class="toolbar">
-      <select class="ws-input" id="r-office" onchange="renderReport()" style="flex:0 0 auto"><option value="">All offices</option>${offices.map((o) => `<option>${esc(o)}</option>`).join('')}</select>
-      <select class="ws-input" id="r-show" onchange="renderReport()" style="flex:0 0 auto"><option value="">Everyone</option><option value="none">Haven't opened any class</option></select>
+      <select class="ws-input" id="r-office" onchange="renderReport()" style="flex:0 0 auto;width:auto"><option value="">All offices</option>${offices.map((o) => `<option>${esc(o)}</option>`).join('')}</select>
+      <select class="ws-input" id="r-show" onchange="renderReport()" style="flex:0 0 auto;width:auto"><option value="">Everyone</option><option value="none">Haven't opened any class</option></select>
       <button class="ws-btn sm" type="button" onclick="reportCsv()">Download CSV</button>
     </div>
     <div class="ws-panel"><div class="ws-panel-body flush report-wrap" id="reportTable"></div></div>`;
