@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Feedback &amp; Support — Adams Cameron</title>
+<title>Questions &amp; Feedback — Adams Cameron</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="stylesheet" href="workshop.css?v=1">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -170,7 +170,7 @@ body{font-size:14px;line-height:1.6}
 </head>
 <body class="ws">
 
-<header id="ws-header" data-title="Feedback &amp; Support" data-feedback="off">
+<header id="ws-header" data-title="Questions &amp; Feedback" data-feedback="off">
   <a class="ws-btn sm gold" id="guideLink" href="./workshop-guide.html#feedback-tool">Guide</a>
 </header>
 
@@ -178,7 +178,7 @@ body{font-size:14px;line-height:1.6}
 <div id="auth-gate">
   <div class="signin-card">
     <div class="signin-icon">💬</div>
-    <h2>Feedback &amp; Support</h2>
+    <h2>Questions &amp; Feedback</h2>
     <p>Sign in with your Adams Cameron Google account to report bugs, suggest improvements, or ask process questions.</p>
     <div class="signin-google">
       <div id="g-signin-btn"></div>
@@ -295,7 +295,7 @@ const FEEDBACK_GROUP_ORDER = {
   'Listing Marketing':      ['market-update', 'flyers', 'mls-magic', 'camerons-lens', 'camerons-stage', 'marketing-plan', 'open-house-listings', 'lockbox', 'acc-binder', 'contract-calculator', 'shirley', 'listing-prep', 'contract-prep', 'listing-change', 'contract-change', 'contract-received', 'seller-net', 'property-tax', 'hotsheet-v2'],
   'Buyer Assistance':       [],
   'Maintain Relationships': ['review-engine', 'foundation', 'portal-share', 'vendors', 'event-photos'],
-  'Learn and Find Help':    ['pathfinder', 'agent-hub', 'workshop-guide', 'agent-quiz', 'staff-guide'],
+  'Learn and Find Help':    ['pathfinder', 'agent-hub', 'training-library', 'workshop-guide', 'agent-quiz', 'staff-guide'],
   'Office & Operations':    ['roster', 'agent-master-form', 'daily-desk', 'agent-checklists', 'marketing-bucks', 'broadcast-messaging', 'leaderboard', 'text-messaging'],
   'Business Growth':        ['recruit-prep', 'recruit-pipeline', 'scorecard-report', 'scorecard-entry', 'usage-stats', 'time-log', 'bi-chat'],
 };
@@ -447,9 +447,26 @@ async function submitFeedback() {
 
 // ── Browse tab ────────────────────────────────────────────────────────────────
 
+// Training Library classes, to name the class a question was asked from
+// (feedback_submissions.class_id; John Adams, 2026-12-27). Missing = no tags.
+let classNames = {};
+async function loadClassNames() {
+  try {
+    const { classes } = await GET('/training/classes');
+    classNames = Object.fromEntries(classes.map(c => [c.id, c]));
+  } catch { classNames = {}; }
+}
+function classTagHtml(item) {
+  if (!item.class_id) return '';
+  const c = classNames[item.class_id];
+  const at = item.video_seconds != null ? ` at ${Math.floor(item.video_seconds / 60)}:${String(item.video_seconds % 60).padStart(2, '0')}` : '';
+  const href = `./training.html?class=${encodeURIComponent(c?.slug || item.class_id)}${item.video_seconds != null ? `&t=${item.video_seconds}` : ''}`;
+  return `<a class="badge badge-tool" href="${href}" onclick="event.stopPropagation()">🎓 ${esc(c?.title || 'Training class')}${at}</a>`;
+}
+
 async function loadBrowse() {
   try {
-    allItems = await GET('/feedback');
+    [allItems] = await Promise.all([GET('/feedback'), loadClassNames()]);
     renderFeed();
   } catch (e) {
     document.getElementById('feed').innerHTML =
@@ -567,6 +584,7 @@ function renderFeed() {
           <span class="badge badge-${item.type}">${fmtType(item.type)}</span>
           <span class="badge badge-tool">${esc(tool)}</span>
           <span class="badge badge-${item.status}">${fmtStatus(item.status)}</span>
+          ${classTagHtml(item)}
         </div>
         <div class="feed-summary">${esc(item.summary)}</div>
         <div class="feed-by">${esc(item.submitted_by)} · ${ds}</div>

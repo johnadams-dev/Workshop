@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Training Library — Adams Cameron Workshop</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="auth.js"></script>
+<script src="tools-directory.js"></script>
+<script src="workshop-header.js?v=2" defer></script>
+<link rel="stylesheet" href="workshop.css?v=2">
+<style>
+/* Training Library (2026-12-27, John Adams): the weekly training classes, one
+   page each — Drive video, chapters, summary, handout, tools covered, questions
+   and answers (Questions & Feedback items tagged with the class), and a watched
+   checkmark. Backed by server/training-library-routes.js (mounted at /training).
+   Views: list (no params), ?class=<slug|id>[&t=<seconds>], ?edit=<id|new>, ?report=1 */
+[hidden] { display: none !important; }
+main { max-width: 1120px; margin: 0 auto; padding: 18px 16px 56px; }
+#gate { margin: 48px auto; max-width: 380px; padding: 24px; text-align: center; background: var(--ws-surface); border: 1px solid var(--ws-border); border-radius: var(--ws-r); }
+.muted { color: var(--ws-muted); }
+.small { font-size: 13px; }
+h1.page { font-size: 22px; margin: 0 0 4px; }
+.lede { margin: 0 0 16px; color: var(--ws-muted); }
+
+/* List */
+.toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+.toolbar .ws-input { flex: 1 1 260px; }
+.section-label { font-family: var(--ws-mono); font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: var(--ws-muted); margin: 18px 0 8px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.class-card { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; background: var(--ws-surface); border: 1px solid var(--ws-border); border-radius: var(--ws-r); color: inherit; text-decoration: none; }
+.class-card:hover { border-color: var(--ws-navy); text-decoration: none; }
+.class-card .when { font-family: var(--ws-mono); font-size: 11px; color: var(--ws-muted); text-transform: uppercase; letter-spacing: .06em; }
+.class-card .title { font-weight: 700; font-size: 16px; color: var(--ws-navy); }
+.class-card .problem { font-style: italic; color: var(--ws-text); font-size: 14px; }
+.class-card .foot { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: auto; padding-top: 6px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.hit { font-size: 13px; color: var(--ws-muted); }
+.hit b { color: var(--ws-text); }
+.empty { padding: 24px; text-align: center; color: var(--ws-muted); background: var(--ws-surface); border: 1px dashed var(--ws-border); border-radius: var(--ws-r); }
+
+/* Class page */
+.back { display: inline-block; margin-bottom: 10px; }
+.class-head .when { font-family: var(--ws-mono); font-size: 12px; color: var(--ws-muted); text-transform: uppercase; letter-spacing: .06em; }
+.class-head h1 { margin: 2px 0 4px; font-size: 24px; color: var(--ws-navy); }
+.class-head .problem { font-style: italic; margin: 0 0 12px; }
+.layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+.player { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: var(--ws-r); overflow: hidden; }
+.player iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.player .none { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; text-align: center; padding: 20px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0 4px; }
+.watched-on { color: var(--ws-green); font-weight: 600; }
+.chapters { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow-y: auto; }
+.chapters li button { display: flex; gap: 10px; width: 100%; text-align: left; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--ws-border-soft); background: none; cursor: pointer; color: var(--ws-text); font-size: 14px; }
+.chapters li button:hover { background: var(--ws-bg); }
+.chapters li button.on { background: var(--ws-navy-bg); color: var(--ws-navy); font-weight: 600; }
+.chapters .t { font-family: var(--ws-mono); font-size: 12px; color: var(--ws-muted); min-width: 44px; padding-top: 2px; }
+.summary { white-space: pre-wrap; line-height: 1.55; }
+.time-btn { font-family: var(--ws-mono); font-size: 12px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--ws-border); background: var(--ws-surface-2); cursor: pointer; color: var(--ws-navy); }
+.qa { border-top: 1px solid var(--ws-border-soft); padding: 12px 0; }
+.qa:first-child { border-top: 0; padding-top: 0; }
+.qa .q { font-weight: 600; }
+.qa .q-desc { white-space: pre-wrap; margin-top: 4px; }
+.qa .by { font-size: 12px; color: var(--ws-muted); margin-top: 3px; }
+.qa .a { margin-top: 8px; padding: 10px 12px; background: var(--ws-green-bg); border-radius: 0 8px 8px 0; border-left: 3px solid var(--ws-green); white-space: pre-wrap; }
+.qa .a .by { margin-top: 6px; }
+.qa .pending { margin-top: 6px; font-size: 13px; color: var(--ws-amber); }
+.ask-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-top: 10px; }
+.ask-row .ws-field { flex: 0 0 auto; }
+.ask-time { width: 92px; }
+
+/* Edit form */
+.form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.form-grid .wide { grid-column: 1 / -1; }
+.tools-pick { display: flex; gap: 6px; flex-wrap: wrap; }
+.tools-pick label { display: inline-flex; gap: 5px; align-items: center; padding: 4px 9px; border: 1px solid var(--ws-border); border-radius: 14px; font-size: 13px; cursor: pointer; background: var(--ws-surface); }
+.tools-pick input:checked + span { color: var(--ws-navy); font-weight: 600; }
+textarea.mono { font-family: var(--ws-mono); font-size: 13px; }
+
+/* Report */
+.report-wrap { overflow-x: auto; }
+.report th.cls { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; font-size: 12px; max-height: 180px; padding: 8px 4px; }
+.report td.cell { text-align: center; font-size: 15px; }
+.report td.cell.w { color: var(--ws-green); font-weight: 700; }
+.report td.cell.o { color: var(--ws-amber); }
+</style>
+</head>
+<body class="ws">
+<header id="ws-header" data-title="Training Library" data-feedback="training-library">
+  <button class="ws-btn sm ws-fold" id="hdrNew" type="button" hidden onclick="go({ edit: 'new' })">New class</button>
+  <button class="ws-btn sm ws-fold" id="hdrReport" type="button" hidden onclick="go({ report: 1 })">Who's watched</button>
+</header>
+<main>
+  <div id="gate" hidden>
+    <p>Sign in with your Adams Cameron Google account to watch the training classes.</p>
+    <div id="g-signin-btn" style="display:inline-block"></div>
+  </div>
+  <div id="view"><p class="muted">Loading…</p></div>
+</main>
+<div class="ws-toasts"><div class="ws-toast" id="toast" hidden></div></div>
+
+<script>
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $ = (id) => document.getElementById(id);
+
+// ── Times and dates ─────────────────────────────────────────────────────────
+function fmtTime(sec) {
+  const n = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(n / 3600), m = Math.floor((n % 3600) / 60), s = String(n % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+function parseTime(s) {
+  const v = String(s ?? '').trim();
+  if (!v) return null;
+  if (/^\d+$/.test(v)) return Number(v);
+  if (/^\d{1,2}(:\d{1,2}){1,2}$/.test(v)) return v.split(':').map(Number).reduce((a, n) => a * 60 + n, 0);
+  return null;
+}
+const fmtDate = (ymd) => ymd ? new Date(`${ymd}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '';
+const fmtWhen = (iso) => iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+const today = () => new Date().toLocaleDateString('en-CA');
+
+// Drive's player (the recording is shared "Anyone with the link can view").
+// Whether the embedded player honors ?t= isn't documented by Google: test on
+// iPhone and Android; "Open in Drive" (the viewer, which takes ?t=) is the fallback.
+const embedUrl = (id, t) => `https://drive.google.com/file/d/${encodeURIComponent(id)}/preview${t ? `?t=${Math.floor(t)}` : ''}`;
+const driveUrl = (id, t) => `https://drive.google.com/file/d/${encodeURIComponent(id)}/view${t ? `?t=${Math.floor(t)}` : ''}`;
+
+// Tools from the shared directory (names, links), for the "Tools in this class" chips
+const toolBySlug = () => Object.fromEntries((window.WORKSHOP_RESOURCES || []).map((t) => [t.slug, t]));
+const toolName = (slug) => toolBySlug()[slug]?.name || slug;
+function toolChips(slugs, { links } = {}) {
+  const map = toolBySlug();
+  return (slugs || []).map((s) => {
+    const t = map[s];
+    return links && t?.url
+      ? `<a class="ws-chip navy" href="${esc(t.url)}">${esc(t.name)}</a>`
+      : `<span class="ws-chip">${esc(t?.name || s)}</span>`;
+  }).join('');
+}
+
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, 3500);
+}
+
+// ── Navigation (one page, views by URL) ────────────────────────────────────
+function go(params, { replace } = {}) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') q.set(k, v);
+  const url = `${location.pathname}${q.toString() ? `?${q}` : ''}`;
+  history[replace ? 'replaceState' : 'pushState'](null, '', url);
+  route();
+}
+window.addEventListener('popstate', () => route());
+
+let canEdit = false;
+let listCache = null;
+
+Auth.ready({
+  tool: 'Training Library',
+  button: $('g-signin-btn'),
+  onSignInNeeded: () => { $('gate').hidden = false; $('view').hidden = true; },
+}).then(() => {
+  $('gate').hidden = true; $('view').hidden = false;
+  route();
+});
+
+function route() {
+  stopBeats();
+  const p = new URLSearchParams(location.search);
+  window.scrollTo(0, 0);
+  if (p.get('report')) return showReport();
+  if (p.get('edit')) return showEdit(p.get('edit'));
+  if (p.get('class')) return showClass(p.get('class'), parseTime(p.get('t')));
+  return showList();
+}
+
+function setManagerButtons() {
+  $('hdrNew').hidden = !canEdit;
+  $('hdrReport').hidden = !canEdit;
+  window.WorkshopHeader?.refresh?.();
+}
+
+// ── The library ────────────────────────────────────────────────────────────
+async function showList() {
+  const view = $('view');
+  try {
+    const data = await Auth.api('/training/classes');
+    canEdit = !!data.canEdit; setManagerButtons();
+    listCache = data.classes;
+  } catch (e) {
+    view.innerHTML = `<div class="ws-notice">Couldn't load the classes: ${esc(e.message)}</div>`;
+    return;
+  }
+  view.innerHTML = `
+    <h1 class="page">Training Library</h1>
+    <p class="lede">Rewatch any weekly Workshop class, jump to the part you need, and ask a question about it. Answers show under the video for everyone.</p>
+    <div class="toolbar">
+      <input class="ws-input" id="q" type="search" placeholder="Search classes, chapters and tools…" oninput="renderList()" autocomplete="off">
+      <select class="ws-input" id="show" onchange="renderList()" style="flex:0 0 auto">
+        <option value="">All classes</option>
+        <option value="todo">Not watched yet</option>
+        <option value="watched">Watched</option>
+      </select>
+    </div>
+    <div id="list"></div>`;
+  renderList();
+}
+
+function classStatusChip(c) {
+  if (!c.published) return '<span class="ws-chip amber">Draft (agents can\'t see it)</span>';
+  if (c.mine?.watchedAt) return '<span class="ws-chip green">✓ Watched</span>';
+  if (!c.driveFileId) return c.classDate && c.classDate >= today() ? `<span class="ws-chip blue">Coming up</span>` : '<span class="ws-chip">Recording coming</span>';
+  if (c.mine) return '<span class="ws-chip blue">Started</span>';
+  return '';
+}
+const whenLine = (c) => [c.classDate ? fmtDate(c.classDate) : '', c.series ? `${c.series}${c.classNumber ? ` · week ${c.classNumber}` : ''}` : ''].filter(Boolean).join(' · ');
+
+function renderList() {
+  const words = String($('q')?.value || '').toLowerCase().split(/\s+/).filter(Boolean);
+  const show = $('show')?.value || '';
+  const rows = (listCache || []).filter((c) => show === 'todo' ? !c.mine?.watchedAt : show === 'watched' ? !!c.mine?.watchedAt : true);
+  const matches = [];
+  for (const c of rows) {
+    if (!words.length) { matches.push({ c }); continue; }
+    const hay = [c.title, c.problem, c.summary, c.series, ...(c.tools || []).map(toolName)].join(' ').toLowerCase();
+    const chapterHits = (c.chapters || []).filter((ch) => words.every((w) => ch.title.toLowerCase().includes(w)));
+    if (words.every((w) => hay.includes(w)) || chapterHits.length) matches.push({ c, chapterHits });
+  }
+  const box = $('list');
+  if (!listCache.length) { box.innerHTML = '<div class="empty">No classes are in the library yet.</div>'; return; }
+  if (!matches.length) { box.innerHTML = '<div class="empty">Nothing matches that.</div>'; return; }
+
+  const card = ({ c, chapterHits }) => `
+    <a class="class-card" href="?class=${encodeURIComponent(c.slug)}" onclick="event.preventDefault(); go({ class: '${esc(c.slug)}' })">
+      <div class="when">${esc(whenLine(c))}</div>
+      <div class="title">${esc(c.title)}</div>
+      ${c.problem ? `<div class="problem">“${esc(c.problem)}”</div>` : ''}
+      ${(chapterHits || []).slice(0, 3).map((h) => `<div class="hit">At <b>${fmtTime(h.t)}</b>: ${esc(h.title)}</div>`).join('')}
+      <div class="chips">${toolChips((c.tools || []).slice(0, 5))}${(c.tools || []).length > 5 ? `<span class="ws-chip">+${c.tools.length - 5}</span>` : ''}</div>
+      <div class="foot">${classStatusChip(c)}${c.questions ? `<span class="small muted">${c.questions} question${c.questions === 1 ? '' : 's'} · ${c.answered} answered</span>` : ''}</div>
+    </a>`;
+
+  // "Pick up where you left off": opened, not marked watched (only without a search)
+  const started = words.length ? [] : matches.filter(({ c }) => c.mine && !c.mine.watchedAt && c.driveFileId);
+  const rest = matches.filter((m) => !started.includes(m));
+  box.innerHTML =
+    (started.length ? `<div class="section-label">Pick up where you left off</div><div class="grid">${started.map(card).join('')}</div><div class="section-label">All classes</div>` : '') +
+    `<div class="grid">${rest.map(card).join('')}</div>`;
+}
+
+// ── One class ──────────────────────────────────────────────────────────────
+let cur = null;           // { class, questions, mine }
+let curT = null;          // chapter / time last picked, for the question box
+let beatTimer = null;
+
+async function showClass(key, startT) {
+  const view = $('view');
+  view.innerHTML = '<p class="muted">Loading…</p>';
+  try {
+    cur = await Auth.api(`/training/classes/${encodeURIComponent(key)}`);
+    canEdit = !!cur.canEdit; setManagerButtons();
+  } catch (e) {
+    view.innerHTML = `<a class="ws-btn link back" href="./training.html" onclick="event.preventDefault(); go({})">← All classes</a><div class="ws-notice">${esc(e.message)}</div>`;
+    return;
+  }
+  const c = cur.class;
+  curT = startT ?? null;
+  document.title = `${c.title} — Training Library`;
+  view.innerHTML = `
+    <a class="ws-btn link back" href="./training.html" onclick="event.preventDefault(); go({})">← All classes</a>
+    ${!c.published ? '<div class="ws-notice">Draft: agents can\'t see this class yet. Before you publish it, check that the recording is shared "Anyone with the link can view" and doesn\'t show client details.</div>' : ''}
+    <div class="class-head">
+      <div class="when">${esc(whenLine(c))}</div>
+      <h1>${esc(c.title)}</h1>
+      ${c.problem ? `<p class="problem">“${esc(c.problem)}”</p>` : ''}
+    </div>
+    <div class="layout">
+      <div>
+        <div class="player" id="player">${c.driveFileId
+          ? `<iframe id="video" src="${embedUrl(c.driveFileId, curT)}" allow="autoplay; fullscreen" allowfullscreen title="${esc(c.title)}"></iframe>`
+          : `<div class="none">The recording for this class isn't in the library yet.</div>`}</div>
+        <div class="actions">
+          ${c.driveFileId ? `<a class="ws-btn sm" id="openDrive" href="${driveUrl(c.driveFileId, curT)}" target="_blank" rel="noopener">Open in Drive</a>` : ''}
+          ${c.handoutUrl ? `<a class="ws-btn sm" href="${esc(c.handoutUrl)}" target="_blank" rel="noopener">Handout</a>` : ''}
+          <span id="watchedBox"></span>
+          ${canEdit ? `<span style="flex:1"></span>
+            <button class="ws-btn sm" type="button" onclick="go({ edit: ${c.id} })">Edit class</button>
+            <a class="ws-btn sm" href="#" onclick="event.preventDefault(); downloadAskCameron(${c.id}, '${esc(c.slug)}')">Download for Ask Cameron</a>` : ''}
+        </div>
+        ${c.driveFileId ? '<p class="small muted" style="margin:2px 0 0">Video not playing on your phone? Use <b>Open in Drive</b>.</p>' : ''}
+
+        ${c.summary ? `<div class="ws-panel" style="margin-top:14px"><div class="ws-panel-head"><span class="ws-panel-title">What's in this class</span></div><div class="ws-panel-body summary">${esc(c.summary)}</div></div>` : ''}
+        ${(c.tools || []).length ? `<div class="ws-panel"><div class="ws-panel-head"><span class="ws-panel-title">Tools in this class</span></div><div class="ws-panel-body"><div class="chips">${toolChips(c.tools, { links: true })}</div></div></div>` : ''}
+
+        <div class="ws-panel" id="qaPanel">
+          <div class="ws-panel-head"><span class="ws-panel-title" id="qaTitle">Questions &amp; answers</span></div>
+          <div class="ws-panel-body">
+            <div id="qaList"></div>
+            <div style="margin-top:14px">
+              <div class="ws-field">
+                <label for="askText">Ask a question or leave feedback</label>
+                <textarea id="askText" rows="3" maxlength="4000" placeholder="What would you like to know about this class?"></textarea>
+              </div>
+              <div class="ask-row">
+                <div class="ws-field">
+                  <label for="askType">This is</label>
+                  <select id="askType"><option value="question">A question</option><option value="suggestion">Feedback</option></select>
+                </div>
+                ${c.driveFileId ? `<div class="ws-field">
+                  <label for="askTime">Time in the video (optional)</label>
+                  <input id="askTime" class="ask-time" placeholder="e.g. 12:40" value="${curT != null ? fmtTime(curT) : ''}">
+                </div>` : ''}
+                <button class="ws-btn primary" id="askBtn" type="button" onclick="ask()">Send</button>
+              </div>
+              <p class="small muted" style="margin:8px 0 0">Everyone signed in sees questions and their answers here. You'll get an email when yours is answered.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div>
+        ${(c.chapters || []).length ? `<div class="ws-panel"><div class="ws-panel-head"><span class="ws-panel-title">Chapters</span><span class="small muted">Tap to jump</span></div>
+          <div class="ws-panel-body flush"><ul class="chapters" id="chapters">${c.chapters.map((ch, i) => `
+            <li><button type="button" data-i="${i}" onclick="jump(${ch.t})"><span class="t">${fmtTime(ch.t)}</span><span>${esc(ch.title)}</span></button></li>`).join('')}</ul></div></div>` : ''}
+      </div>
+    </div>`;
+  renderWatched();
+  renderQuestions();
+  highlightChapter();
+  startBeats(c.id);
+}
+
+// Picking a chapter (or a question's time) reloads Drive's player at that time
+function jump(t) {
+  const c = cur?.class;
+  if (!c?.driveFileId) return;
+  curT = t;
+  const v = $('video');
+  if (v) v.src = embedUrl(c.driveFileId, t);
+  const od = $('openDrive');
+  if (od) od.href = driveUrl(c.driveFileId, t);
+  const at = $('askTime');
+  if (at && !at.dataset.touched) at.value = fmtTime(t);
+  highlightChapter();
+  const q = new URLSearchParams(location.search); q.set('t', t);
+  history.replaceState(null, '', `${location.pathname}?${q}`);
+  $('player')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function highlightChapter() {
+  const chs = cur?.class?.chapters || [];
+  let on = -1;
+  if (curT != null) chs.forEach((ch, i) => { if (ch.t <= curT) on = i; });
+  document.querySelectorAll('#chapters button').forEach((b) => b.classList.toggle('on', Number(b.dataset.i) === on));
+}
+document.addEventListener('input', (e) => { if (e.target?.id === 'askTime') e.target.dataset.touched = '1'; });
+
+function renderWatched() {
+  const box = $('watchedBox');
+  if (!box) return;
+  const w = cur.mine?.watchedAt;
+  box.innerHTML = w
+    ? `<span class="watched-on">✓ Watched ${esc(fmtWhen(w))}</span> <button class="ws-btn link sm" type="button" onclick="setWatched(false)">Undo</button>`
+    : `<button class="ws-btn sm gold" type="button" onclick="setWatched(true)">✓ I've watched this</button>`;
+}
+async function setWatched(watched) {
+  try {
+    const r = await Auth.api(`/training/classes/${cur.class.id}/watched`, { method: 'POST', body: JSON.stringify({ watched }) });
+    cur.mine = r.mine; renderWatched();
+    if (watched) toast('Marked as watched.');
+  } catch (e) { toast(`Couldn't save that: ${e.message}`); }
+}
+
+// Time the page is open and visible, a beat a minute (managers see it in "Who's watched")
+function startBeats(classId) {
+  const beat = (seconds) => Auth.api(`/training/classes/${classId}/open`, { method: 'POST', body: JSON.stringify({ seconds }) })
+    .then((r) => { if (cur?.class?.id === classId) cur.mine = r.mine; }).catch(() => {});
+  beat(0);
+  beatTimer = setInterval(() => { if (document.visibilityState === 'visible') beat(60); }, 60000);
+}
+function stopBeats() { clearInterval(beatTimer); beatTimer = null; }
+
+function renderQuestions() {
+  const qs = cur.questions || [];
+  $('qaTitle').textContent = qs.length ? `Questions & answers (${qs.length})` : 'Questions & answers';
+  const hasVideo = !!cur.class.driveFileId;
+  $('qaList').innerHTML = qs.length ? qs.map((q) => {
+    const answered = q.status === 'resolved' && q.resolution_note;
+    const who = q.asked_by_name || 'An agent';
+    return `<div class="qa">
+      <div>${q.video_seconds != null && hasVideo ? `<button class="time-btn" type="button" onclick="jump(${q.video_seconds})">${fmtTime(q.video_seconds)}</button> ` : ''}${q.type !== 'question' ? '<span class="ws-chip">Feedback</span> ' : ''}<span class="q">${esc(q.summary)}</span></div>
+      ${q.description && q.description !== q.summary ? `<div class="q-desc">${esc(q.description)}</div>` : ''}
+      <div class="by">${esc(who)} · ${esc(fmtWhen(q.created_at))}</div>
+      ${answered
+        ? `<div class="a">${esc(q.resolution_note)}<div class="by">Answered ${esc(fmtWhen(q.resolved_at))}</div></div>`
+        : `<div class="pending">Waiting for an answer</div>`}
+      ${canEdit && !answered ? `<div style="margin-top:8px">
+          <div class="ws-field"><textarea id="ans-${q.id}" rows="2" placeholder="Answer (shown to everyone; emailed to whoever asked)"></textarea></div>
+          <button class="ws-btn sm primary" type="button" style="margin-top:6px" onclick="answer('${q.id}')">Post answer</button>
+        </div>` : ''}
+    </div>`;
+  }).join('') : '<p class="muted" style="margin:0">No questions yet. Be the first to ask.</p>';
+}
+
+async function ask() {
+  const text = $('askText').value.trim();
+  if (!text) { $('askText').focus(); return; }
+  const timeEl = $('askTime');
+  const secs = timeEl && timeEl.value.trim() ? parseTime(timeEl.value) : null;
+  if (timeEl && timeEl.value.trim() && secs == null) { toast('Write the time like 12:40 (minutes:seconds).'); timeEl.focus(); return; }
+  // The feedback system's summary is one short line; the whole text goes in the description
+  const firstLine = text.split(/\n/)[0];
+  const summary = firstLine.length > 140 ? `${firstLine.slice(0, 137).trimEnd()}…` : firstLine;
+  const btn = $('askBtn'); btn.disabled = true;
+  try {
+    const item = await Auth.api('/feedback', { method: 'POST', body: JSON.stringify({
+      tool_id: 'training-library', type: $('askType').value, summary,
+      description: text !== summary ? text : null, class_id: cur.class.id, video_seconds: secs,
+    }) });
+    cur.questions.push({ ...item, asked_by_name: null });
+    cur.questions.sort((a, b) => (a.video_seconds ?? 1e9) - (b.video_seconds ?? 1e9));
+    $('askText').value = '';
+    renderQuestions();
+    toast('Thanks. It\'s been sent.');
+  } catch (e) {
+    toast(`Couldn't send it: ${e.message}`);
+  } finally { btn.disabled = false; }
+}
+
+async function answer(id) {
+  const note = $(`ans-${id}`).value.trim();
+  if (!note) return;
+  try {
+    const updated = await Auth.api(`/feedback/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'resolved', resolution_note: note }) });
+    const q = cur.questions.find((x) => String(x.id) === String(id));
+    Object.assign(q, { status: updated.status, resolution_note: updated.resolution_note, resolved_at: updated.resolved_at });
+    renderQuestions();
+    toast('Answer posted.');
+  } catch (e) { toast(`Couldn't post it: ${e.message}`); }
+}
+
+async function downloadAskCameron(id, slug) {
+  try {
+    const res = await fetch(`${Auth.API}/training/classes/${id}/ask-cameron`, { headers: Auth.headers() });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+    const blob = await res.blob();
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `Training - ${slug}.md` });
+    document.body.appendChild(a); a.click(); a.remove();
+    toast('Downloaded. Add it to Ask Cameron as a source (or replace the old copy).');
+  } catch (e) { toast(`Couldn't download it: ${e.message}`); }
+}
+
+// ── Edit a class (managers) ────────────────────────────────────────────────
+async function showEdit(key) {
+  const view = $('view');
+  let c = { title: '', series: '', classNumber: '', classDate: '', problem: '', summary: '', driveFileId: '', handoutUrl: '', tools: [], chapters: [], transcript: '', published: false };
+  if (key !== 'new') {
+    try {
+      const r = await Auth.api(`/training/classes/${encodeURIComponent(key)}`);
+      canEdit = !!r.canEdit; setManagerButtons();
+      c = r.class;
+    } catch (e) { view.innerHTML = `<div class="ws-notice">${esc(e.message)}</div>`; return; }
+  }
+  const tools = (window.WORKSHOP_RESOURCES || []).filter((t) => t.kind === 'workshop' && t.url && t.slug !== 'workshop')
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const chText = (c.chapters || []).map((ch) => `${fmtTime(ch.t)} ${ch.title}`).join('\n');
+  view.innerHTML = `
+    <a class="ws-btn link back" href="#" onclick="event.preventDefault(); history.back()">← Back</a>
+    <h1 class="page">${key === 'new' ? 'New class' : 'Edit class'}</h1>
+    <div class="ws-panel"><div class="ws-panel-body">
+      <div class="form-grid">
+        <div class="ws-field wide"><label for="e-title">Title</label><input id="e-title" value="${esc(c.title)}" placeholder="Paperwork with Shirley"></div>
+        <div class="ws-field"><label for="e-date">Class date</label><input id="e-date" type="date" value="${esc(c.classDate || '')}"></div>
+        <div class="ws-field"><label for="e-series">Series</label><input id="e-series" value="${esc(c.series || '')}" placeholder="2027 classes"></div>
+        <div class="ws-field"><label for="e-num">Week</label><input id="e-num" type="number" min="0" value="${esc(c.classNumber ?? '')}"></div>
+        <div class="ws-field wide"><label for="e-problem">The problem it solves, in the agent's words</label><input id="e-problem" value="${esc(c.problem || '')}" placeholder="I need the listing agreement started in Form Simplicity, filled in."></div>
+        <div class="ws-field wide"><label for="e-summary">Short summary</label><textarea id="e-summary" rows="4">${esc(c.summary || '')}</textarea></div>
+        <div class="ws-field wide"><label for="e-video">Recording (Google Drive link)</label><input id="e-video" value="${c.driveFileId ? esc(driveUrl(c.driveFileId)) : ''}" placeholder="https://drive.google.com/file/d/…/view">
+          <span class="ws-hint">In Drive, share the recording "Anyone with the link can view", or it won't play in the phone app or for anyone not signed in to Google.</span></div>
+        <div class="ws-field wide"><label for="e-handout">Handout link</label><input id="e-handout" value="${esc(c.handoutUrl || '')}" placeholder="https://docs.google.com/document/d/…"></div>
+        <div class="ws-field wide"><span class="ws-field-label">Tools in this class</span>
+          <div class="tools-pick" id="e-tools">${tools.map((t) => `<label><input type="checkbox" value="${esc(t.slug)}"${(c.tools || []).includes(t.slug) ? ' checked' : ''}><span>${esc(t.name)}</span></label>`).join('')}</div></div>
+        <div class="ws-field wide"><label for="e-chapters">Chapters, one a line: time, then title</label>
+          <textarea id="e-chapters" class="mono" rows="8" placeholder="1:24 Why Agent Hub&#10;3:27 Your landing page">${esc(chText)}</textarea>
+          <span class="ws-hint">Gemini's meeting notes list each topic with its time: copy those here.</span></div>
+        <div class="ws-field wide"><label for="e-transcript">Transcript, for Ask Cameron</label>
+          <textarea id="e-transcript" class="mono" rows="8" placeholder="Paste the transcript from Gemini's notes (the Transcript tab), then Clean up">${esc(c.transcript || '')}</textarea>
+          <div class="actions"><button class="ws-btn sm" type="button" id="cleanBtn" onclick="cleanTranscript()">Clean up with Claude</button>
+            <span class="small muted" id="cleanMsg">Removes filler, fixes our names, and replaces client names and addresses. Takes a minute or two; check it before saving.</span></div></div>
+        <label class="wide" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="e-published"${c.published ? ' checked' : ''}> Show this class to agents</label>
+      </div>
+      <div class="actions" style="margin-top:14px">
+        <button class="ws-btn primary" type="button" id="saveBtn" onclick="saveClass(${key === 'new' ? 'null' : c.id})">Save</button>
+        <button class="ws-btn" type="button" onclick="history.back()">Cancel</button>
+      </div>
+    </div></div>`;
+}
+
+async function cleanTranscript() {
+  const raw = $('e-transcript').value.trim();
+  if (raw.length < 200) { toast('Paste the whole transcript first.'); return; }
+  const btn = $('cleanBtn'); btn.disabled = true;
+  $('cleanMsg').textContent = 'Cleaning up… this can take a couple of minutes.';
+  try {
+    const r = await Auth.api('/training/clean-transcript', { method: 'POST', body: JSON.stringify({ raw }) });
+    $('e-transcript').value = r.transcript;
+    $('cleanMsg').textContent = r.truncated
+      ? 'Done, but it was too long to finish: the end is missing. Clean the rest separately and paste it after.'
+      : 'Done. Read it over, then Save.';
+  } catch (e) {
+    $('cleanMsg').textContent = `Couldn't clean it: ${e.message}`;
+  } finally { btn.disabled = false; }
+}
+
+async function saveClass(id) {
+  const body = {
+    title: $('e-title').value, classDate: $('e-date').value, series: $('e-series').value, classNumber: $('e-num').value,
+    problem: $('e-problem').value, summary: $('e-summary').value, driveFileId: $('e-video').value.trim(),
+    handoutUrl: $('e-handout').value, chapters: $('e-chapters').value, transcript: $('e-transcript').value,
+    tools: [...document.querySelectorAll('#e-tools input:checked')].map((i) => i.value),
+    published: $('e-published').checked,
+  };
+  if (!body.title.trim()) { toast('A class needs a title.'); return; }
+  const btn = $('saveBtn'); btn.disabled = true;
+  try {
+    const r = await Auth.api(id ? `/training/classes/${id}` : '/training/classes', { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) });
+    toast('Saved.');
+    go({ class: r.class.slug }, { replace: true });
+  } catch (e) {
+    toast(`Couldn't save: ${e.message}`);
+  } finally { btn.disabled = false; }
+}
+
+// ── Who's watched (managers) ───────────────────────────────────────────────
+let report = null;
+async function showReport() {
+  const view = $('view');
+  view.innerHTML = '<p class="muted">Loading…</p>';
+  try { report = await Auth.api('/training/report'); }
+  catch (e) { view.innerHTML = `<a class="ws-btn link back" href="./training.html" onclick="event.preventDefault(); go({})">← All classes</a><div class="ws-notice">${esc(e.message)}</div>`; return; }
+  canEdit = true; setManagerButtons();
+  const offices = [...new Set(report.agents.map((a) => a.office).filter(Boolean))].sort();
+  view.innerHTML = `
+    <a class="ws-btn link back" href="./training.html" onclick="event.preventDefault(); go({})">← All classes</a>
+    <h1 class="page">Who's watched</h1>
+    <p class="lede">✓ = the agent marked the class watched. A number = minutes they had it open without marking it. Active agents only.</p>
+    <div class="toolbar">
+      <select class="ws-input" id="r-office" onchange="renderReport()" style="flex:0 0 auto"><option value="">All offices</option>${offices.map((o) => `<option>${esc(o)}</option>`).join('')}</select>
+      <select class="ws-input" id="r-show" onchange="renderReport()" style="flex:0 0 auto"><option value="">Everyone</option><option value="none">Haven't opened any class</option></select>
+      <button class="ws-btn sm" type="button" onclick="reportCsv()">Download CSV</button>
+    </div>
+    <div class="ws-panel"><div class="ws-panel-body flush report-wrap" id="reportTable"></div></div>`;
+  renderReport();
+}
+function reportRows() {
+  const office = $('r-office')?.value || '', show = $('r-show')?.value || '';
+  return report.agents.filter((a) => (!office || a.office === office) && (show !== 'none' || !Object.keys(a.views).length));
+}
+function renderReport() {
+  const rows = reportRows(), cls = report.classes;
+  if (!cls.length) { $('reportTable').innerHTML = '<div class="empty" style="margin:12px">No published classes yet.</div>'; return; }
+  const watchedCount = (cid) => rows.filter((a) => a.views[cid]?.watchedAt).length;
+  $('reportTable').innerHTML = `<table class="ws-table report">
+    <thead><tr><th>Agent</th><th>Office</th>${cls.map((c) => `<th class="cls" title="${esc(c.title)}">${esc(c.title)}</th>`).join('')}</tr>
+      <tr><th class="small muted">${rows.length} agents</th><th></th>${cls.map((c) => `<th class="small muted" style="text-align:center">${watchedCount(c.id)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map((a) => `<tr><td>${esc(a.name)}</td><td class="small muted">${esc(a.office || '')}</td>${cls.map((c) => {
+      const v = a.views[c.id];
+      if (!v) return '<td class="cell"></td>';
+      if (v.watchedAt) return `<td class="cell w" title="Watched ${esc(fmtWhen(v.watchedAt))}">✓</td>`;
+      return `<td class="cell o" title="Opened ${esc(fmtWhen(v.lastOpenedAt))}">${Math.round((v.secondsOpen || 0) / 60)}</td>`;
+    }).join('')}</tr>`).join('')}</tbody></table>`;
+}
+function reportCsv() {
+  const q = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
+  const lines = [['Agent', 'Office', ...report.classes.map((c) => c.title)].map(q).join(',')];
+  for (const a of reportRows()) {
+    lines.push([a.name, a.office, ...report.classes.map((c) => {
+      const v = a.views[c.id];
+      return !v ? '' : v.watchedAt ? `Watched ${new Date(v.watchedAt).toLocaleDateString('en-CA')}` : `Opened, ${Math.round((v.secondsOpen || 0) / 60)} min`;
+    })].map(q).join(','));
+  }
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' })), download: `training-watched-${today()}.csv` });
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+// The directory's live list arrives after load; redraw tool names if it changes
+window.addEventListener('workshop-resources-updated', () => { if ($('list')) renderList(); });
+</script>
+</body>
+</html>
