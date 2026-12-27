@@ -60,6 +60,13 @@ h1.page { font-size: 22px; margin: 0 0 4px; }
 .chapters li button.on { background: var(--ws-navy-bg); color: var(--ws-navy); font-weight: 600; }
 .chapters .t { font-family: var(--ws-mono); font-size: 12px; color: var(--ws-muted); min-width: 44px; padding-top: 2px; }
 .summary { white-space: pre-wrap; line-height: 1.55; }
+.vid-switch { display: inline-flex; border: 1px solid var(--ws-border); border-radius: 9px; overflow: hidden; margin-bottom: 8px; background: var(--ws-surface); }
+.vid-switch button { border: 0; background: none; padding: 8px 14px; font-size: 14px; cursor: pointer; color: var(--ws-text); }
+.vid-switch button + button { border-left: 1px solid var(--ws-border); }
+.vid-switch button.on { background: var(--ws-navy); color: #fff; }
+.vid-switch button.on .muted { color: rgba(255,255,255,.75); }
+.vid-label { font-family: var(--ws-mono); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--ws-muted); margin-bottom: 6px; }
+.topics { margin: 0; padding-left: 18px; line-height: 1.7; }
 .time-btn { font-family: var(--ws-mono); font-size: 12px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--ws-border); background: var(--ws-surface-2); cursor: pointer; color: var(--ws-navy); }
 .qa { border-top: 1px solid var(--ws-border-soft); padding: 12px 0; }
 .qa:first-child { border-top: 0; padding-top: 0; }
@@ -216,7 +223,7 @@ async function showList() {
 function classStatusChip(c) {
   if (!c.published) return '<span class="ws-chip amber">Draft (agents can\'t see it)</span>';
   if (c.mine?.watchedAt) return '<span class="ws-chip green">✓ Watched</span>';
-  if (!c.driveFileId) return c.classDate && c.classDate >= today() ? `<span class="ws-chip blue">Coming up</span>` : '<span class="ws-chip">Recording coming</span>';
+  if (!c.driveFileId && !c.overviewFileId) return c.classDate && c.classDate >= today() ? `<span class="ws-chip blue">Coming up</span>` : '<span class="ws-chip">Video coming</span>';
   if (c.mine) return '<span class="ws-chip blue">Started</span>';
   return '';
 }
@@ -244,11 +251,11 @@ function renderList() {
       ${c.problem ? `<div class="problem">“${esc(c.problem)}”</div>` : ''}
       ${(chapterHits || []).slice(0, 3).map((h) => `<div class="hit">At <b>${fmtTime(h.t)}</b>: ${esc(h.title)}</div>`).join('')}
       <div class="chips">${toolChips((c.tools || []).slice(0, 5))}${(c.tools || []).length > 5 ? `<span class="ws-chip">+${c.tools.length - 5}</span>` : ''}</div>
-      <div class="foot">${classStatusChip(c)}${c.questions ? `<span class="small muted">${c.questions} question${c.questions === 1 ? '' : 's'} · ${c.answered} answered</span>` : ''}</div>
+      <div class="foot">${classStatusChip(c)}${c.overviewFileId ? '<span class="ws-chip">▶ 2-min overview</span>' : ''}${c.driveFileId ? '<span class="ws-chip">Full class</span>' : ''}${c.questions ? `<span class="small muted">${c.questions} question${c.questions === 1 ? '' : 's'} · ${c.answered} answered</span>` : ''}</div>
     </a>`;
 
   // "Pick up where you left off": opened, not marked watched (only without a search)
-  const started = words.length ? [] : matches.filter(({ c }) => c.mine && !c.mine.watchedAt && c.driveFileId);
+  const started = words.length ? [] : matches.filter(({ c }) => c.mine && !c.mine.watchedAt && (c.driveFileId || c.overviewFileId));
   const rest = matches.filter((m) => !started.includes(m));
   box.innerHTML =
     (started.length ? `<div class="section-label">Pick up where you left off</div><div class="grid">${started.map(card).join('')}</div><div class="section-label">All classes</div>` : '') +
@@ -258,6 +265,9 @@ function renderList() {
 // ── One class ──────────────────────────────────────────────────────────────
 let cur = null;           // { class, questions, mine }
 let curT = null;          // chapter / time last picked, for the question box
+let curVid = 'overview';  // which video is in the player: 'overview' | 'full'
+// The file in the player: the full recording or the overview, whichever this class has
+const videoFile = (c) => (curVid === 'full' ? c.driveFileId : c.overviewFileId) || c.driveFileId || c.overviewFileId || null;
 let beatTimer = null;
 
 async function showClass(key, startT) {
@@ -272,6 +282,8 @@ async function showClass(key, startT) {
   }
   const c = cur.class;
   curT = startT ?? null;
+  // A link with a time (a chapter or a question) opens the full class; otherwise the overview first
+  curVid = c.driveFileId && (curT != null || !c.overviewFileId) ? 'full' : 'overview';
   document.title = `${c.title} — Training Library`;
   view.innerHTML = `
     <a class="ws-btn link back" href="./training.html" onclick="event.preventDefault(); go({})">← All classes</a>
@@ -283,18 +295,22 @@ async function showClass(key, startT) {
     </div>
     <div class="layout">
       <div>
-        <div class="player" id="player">${c.driveFileId
-          ? `<iframe id="video" src="${embedUrl(c.driveFileId, curT)}" allow="autoplay; fullscreen" allowfullscreen title="${esc(c.title)}"></iframe>`
-          : `<div class="none">The recording for this class isn't in the library yet.</div>`}</div>
+        ${c.overviewFileId && c.driveFileId ? `<div class="vid-switch" role="tablist">
+          <button type="button" role="tab" id="vs-overview" onclick="showVideo('overview')">Overview <span class="muted">· about 2 min</span></button>
+          <button type="button" role="tab" id="vs-full" onclick="showVideo('full')">Full class${c.chapters?.length ? ' <span class="muted">· with chapters</span>' : ''}</button>
+        </div>` : c.overviewFileId ? '<div class="vid-label">Overview · about 2 minutes</div>' : ''}
+        <div class="player" id="player">${videoFile(c)
+          ? `<iframe id="video" src="${embedUrl(videoFile(c), curVid === 'full' ? curT : null)}" allow="autoplay; fullscreen" allowfullscreen title="${esc(c.title)}"></iframe>`
+          : `<div class="none">The video for this class isn't in the library yet.</div>`}</div>
         <div class="actions">
-          ${c.driveFileId ? `<a class="ws-btn sm" id="openDrive" href="${driveUrl(c.driveFileId, curT)}" target="_blank" rel="noopener">Open in Drive</a>` : ''}
+          ${videoFile(c) ? `<a class="ws-btn sm" id="openDrive" href="${driveUrl(videoFile(c), curVid === 'full' ? curT : null)}" target="_blank" rel="noopener">Open in Drive</a>` : ''}
           ${c.handoutUrl ? `<a class="ws-btn sm" href="${esc(c.handoutUrl)}" target="_blank" rel="noopener">Handout</a>` : ''}
           <span id="watchedBox"></span>
           ${canEdit ? `<span style="flex:1"></span>
             <button class="ws-btn sm" type="button" onclick="go({ edit: ${c.id} })">Edit class</button>
             <a class="ws-btn sm" href="#" onclick="event.preventDefault(); downloadAskCameron(${c.id}, '${esc(c.slug)}')">Download for Ask Cameron</a>` : ''}
         </div>
-        ${c.driveFileId ? '<p class="small muted" style="margin:2px 0 0">Video not playing on your phone? Use <b>Open in Drive</b>.</p>' : ''}
+        ${videoFile(c) ? `<p class="small muted" style="margin:2px 0 0">Video not playing on your phone? Use <b>Open in Drive</b>.${c.overviewFileId && !c.driveFileId ? ' There\'s no full recording of this class: the overview was made from its transcript.' : ''}</p>` : ''}
 
         ${c.summary ? `<div class="ws-panel" style="margin-top:14px"><div class="ws-panel-head"><span class="ws-panel-title">What's in this class</span></div><div class="ws-panel-body summary">${esc(c.summary)}</div></div>` : ''}
         ${(c.tools || []).length ? `<div class="ws-panel"><div class="ws-panel-head"><span class="ws-panel-title">Tools in this class</span></div><div class="ws-panel-body"><div class="chips">${toolChips(c.tools, { links: true })}</div></div></div>` : ''}
@@ -314,7 +330,7 @@ async function showClass(key, startT) {
                   <select id="askType"><option value="question">A question</option><option value="suggestion">Feedback</option></select>
                 </div>
                 ${c.driveFileId ? `<div class="ws-field">
-                  <label for="askTime">Time in the video (optional)</label>
+                  <label for="askTime">Time in the full class (optional)</label>
                   <input id="askTime" class="ask-time" placeholder="e.g. 12:40" value="${curT != null ? fmtTime(curT) : ''}">
                 </div>` : ''}
                 <button class="ws-btn primary" id="askBtn" type="button" onclick="ask()">Send</button>
@@ -325,13 +341,16 @@ async function showClass(key, startT) {
         </div>
       </div>
       <div>
-        ${(c.chapters || []).length ? `<div class="ws-panel"><div class="ws-panel-head"><span class="ws-panel-title">Chapters</span><span class="small muted">Tap to jump</span></div>
+        ${(c.chapters || []).length && c.driveFileId ? `<div class="ws-panel"><div class="ws-panel-head"><span class="ws-panel-title">Chapters of the full class</span><span class="small muted">Tap to jump</span></div>
           <div class="ws-panel-body flush"><ul class="chapters" id="chapters">${c.chapters.map((ch, i) => `
-            <li><button type="button" data-i="${i}" onclick="jump(${ch.t})"><span class="t">${fmtTime(ch.t)}</span><span>${esc(ch.title)}</span></button></li>`).join('')}</ul></div></div>` : ''}
+            <li><button type="button" data-i="${i}" onclick="jump(${ch.t})"><span class="t">${fmtTime(ch.t)}</span><span>${esc(ch.title)}</span></button></li>`).join('')}</ul></div></div>`
+        : (c.chapters || []).length ? `<div class="ws-panel"><div class="ws-panel-head"><span class="ws-panel-title">Topics covered</span></div>
+          <div class="ws-panel-body"><ul class="topics">${c.chapters.map((ch) => `<li>${esc(ch.title)}</li>`).join('')}</ul></div></div>` : ''}
       </div>
     </div>`;
   renderWatched();
   renderQuestions();
+  markSwitch();
   highlightChapter();
   startBeats(c.id);
 }
@@ -340,7 +359,7 @@ async function showClass(key, startT) {
 function jump(t) {
   const c = cur?.class;
   if (!c?.driveFileId) return;
-  curT = t;
+  curT = t; curVid = 'full'; markSwitch();
   const v = $('video');
   if (v) v.src = embedUrl(c.driveFileId, t);
   const od = $('openDrive');
@@ -351,6 +370,21 @@ function jump(t) {
   const q = new URLSearchParams(location.search); q.set('t', t);
   history.replaceState(null, '', `${location.pathname}?${q}`);
   $('player')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+// Overview ⇄ full class (the full class picks up at the last chapter chosen)
+function showVideo(kind) {
+  const c = cur?.class;
+  if (!c || curVid === kind) return;
+  curVid = kind; markSwitch();
+  const f = videoFile(c), t = kind === 'full' ? curT : null;
+  const v = $('video'); if (v) v.src = embedUrl(f, t);
+  const od = $('openDrive'); if (od) od.href = driveUrl(f, t);
+}
+function markSwitch() {
+  for (const k of ['overview', 'full']) {
+    const b = $(`vs-${k}`);
+    if (b) { b.classList.toggle('on', curVid === k); b.setAttribute('aria-selected', curVid === k); }
+  }
 }
 function highlightChapter() {
   const chs = cur?.class?.chapters || [];
@@ -458,7 +492,7 @@ async function downloadAskCameron(id, slug) {
 // ── Edit a class (managers) ────────────────────────────────────────────────
 async function showEdit(key) {
   const view = $('view');
-  let c = { title: '', series: '', classNumber: '', classDate: '', problem: '', summary: '', driveFileId: '', handoutUrl: '', tools: [], chapters: [], transcript: '', published: false };
+  let c = { title: '', series: '', classNumber: '', classDate: '', problem: '', summary: '', driveFileId: '', overviewFileId: '', handoutUrl: '', tools: [], chapters: [], transcript: '', published: false };
   if (key !== 'new') {
     try {
       const r = await Auth.api(`/training/classes/${encodeURIComponent(key)}`);
@@ -480,14 +514,16 @@ async function showEdit(key) {
         <div class="ws-field"><label for="e-num">Week</label><input id="e-num" type="number" min="0" value="${esc(c.classNumber ?? '')}"></div>
         <div class="ws-field wide"><label for="e-problem">The problem it solves, in the agent's words</label><input id="e-problem" value="${esc(c.problem || '')}" placeholder="I need the listing agreement started in Form Simplicity, filled in."></div>
         <div class="ws-field wide"><label for="e-summary">Short summary</label><textarea id="e-summary" rows="4">${esc(c.summary || '')}</textarea></div>
-        <div class="ws-field wide"><label for="e-video">Recording (Google Drive link)</label><input id="e-video" value="${c.driveFileId ? esc(driveUrl(c.driveFileId)) : ''}" placeholder="https://drive.google.com/file/d/…/view">
+        <div class="ws-field wide"><label for="e-overview">Overview video (Google Drive link)</label><input id="e-overview" value="${c.overviewFileId ? esc(driveUrl(c.overviewFileId)) : ''}" placeholder="https://drive.google.com/file/d/…/view">
+          <span class="ws-hint">The short recap (a Google Vids video, downloaded as MP4 and uploaded to the Training drive).</span></div>
+        <div class="ws-field wide"><label for="e-video">Full class recording (Google Drive link, if there is one)</label><input id="e-video" value="${c.driveFileId ? esc(driveUrl(c.driveFileId)) : ''}" placeholder="https://drive.google.com/file/d/…/view">
           <span class="ws-hint">In Drive, share the recording "Anyone with the link can view", or it won't play in the phone app or for anyone not signed in to Google.</span></div>
         <div class="ws-field wide"><label for="e-handout">Handout link</label><input id="e-handout" value="${esc(c.handoutUrl || '')}" placeholder="https://docs.google.com/document/d/…"></div>
         <div class="ws-field wide"><span class="ws-field-label">Tools in this class</span>
           <div class="tools-pick" id="e-tools">${tools.map((t) => `<label><input type="checkbox" value="${esc(t.slug)}"${(c.tools || []).includes(t.slug) ? ' checked' : ''}><span>${esc(t.name)}</span></label>`).join('')}</div></div>
         <div class="ws-field wide"><label for="e-chapters">Chapters, one a line: time, then title</label>
           <textarea id="e-chapters" class="mono" rows="8" placeholder="1:24 Why Agent Hub&#10;3:27 Your landing page">${esc(chText)}</textarea>
-          <span class="ws-hint">Gemini's meeting notes list each topic with its time: copy those here.</span></div>
+          <span class="ws-hint">Gemini's meeting notes list each topic with its time: copy those here. The times point into the full recording; without one, agents see the titles as "Topics covered".</span></div>
         <div class="ws-field wide"><label for="e-transcript">Transcript, for Ask Cameron</label>
           <textarea id="e-transcript" class="mono" rows="8" placeholder="Paste the transcript from Gemini's notes (the Transcript tab), then Clean up">${esc(c.transcript || '')}</textarea>
           <div class="actions"><button class="ws-btn sm" type="button" id="cleanBtn" onclick="cleanTranscript()">Clean up with Claude</button>
@@ -520,7 +556,7 @@ async function cleanTranscript() {
 async function saveClass(id) {
   const body = {
     title: $('e-title').value, classDate: $('e-date').value, series: $('e-series').value, classNumber: $('e-num').value,
-    problem: $('e-problem').value, summary: $('e-summary').value, driveFileId: $('e-video').value.trim(),
+    problem: $('e-problem').value, summary: $('e-summary').value, driveFileId: $('e-video').value.trim(), overviewFileId: $('e-overview').value.trim(),
     handoutUrl: $('e-handout').value, chapters: $('e-chapters').value, transcript: $('e-transcript').value,
     tools: [...document.querySelectorAll('#e-tools input:checked')].map((i) => i.value),
     published: $('e-published').checked,
