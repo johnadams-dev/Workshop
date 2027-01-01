@@ -424,8 +424,8 @@ async function openProspect(id, focusLog) {
   dr.innerHTML = '<div class="d-body"><div class="loading">Loading…</div></div>';
   try {
     const [d] = await Promise.all([Auth.api(`/recruit-pipeline/prospects/${id}`),
-      TEXTCFG ? null : Auth.api('/recruit-pipeline/texts/config').then(c => { TEXTCFG = c; }).catch(() => {})]);
-    CURRENT = d.prospect; TEXT_LIMITS = d.textLimits || null;
+      Auth.api('/recruit-pipeline/texts/config').then(c => { TEXTCFG = c; }).catch(() => {})]);
+    CURRENT = d.prospect; TEXT_LIMITS = d.textLimits || null; PVARIANTS[id] = d.textVariants || {};
     drawDrawer(d);
     if (focusLog === 'household') { const b = document.getElementById('hh-box'); b?.scrollIntoView({ block: 'start' }); if (b) { b.style.outline = "2px solid var(--ws-purple)"; setTimeout(() => { b.style.outline = ''; }, 1600); } }
     else if (focusLog === 'text') { const b = document.getElementById('text-box'); b?.scrollIntoView({ block: 'start' }); document.getElementById('tx-body')?.focus(); }
@@ -558,13 +558,25 @@ const chipVal = id => document.querySelector(`#${id} .chip.on`)?.dataset.v || nu
 // ── Texting ─────────────────────────────────────────────────────────────────
 let TEXTCFG = null;
 const meFirst = () => String(ME?.name || '').split(/\s+/)[0];
-function fillText(key, p) {
-  if (!key) return '';   // "Write my own"
-  const t = TEXTCFG?.templates?.[key]?.text || '';
+// A/B tests (2026-12-31): a message under test has versions; each recruit always gets the
+// same one, chosen by the server. PVARIANTS[prospectId] = { templateKey: versionId }.
+const PVARIANTS = {};
+function versionFor(key, p) {
+  const list = key && TEXTCFG?.templates?.[key]?.variants;
+  if (!list) return null;
+  const id = PVARIANTS[p.id]?.[key];
+  return list.find(v => v.id === id) || null;
+}
+function mergeText(t, p) {
   const f = { first_name: p.first_name || 'there', full_name: p.full_name || '', office_phrase: String(p.office_phrase || 'nearby').replace(/[.!]+$/, ''),
     sender_first: meFirst(), sender_name: ME?.name || '' };
-  return t.replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (m, k) => (k in f ? f[k] : m)).replace(/[ \t]+/g, ' ').trim();
+  return String(t || '').replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (m, k) => (k in f ? f[k] : m)).replace(/[ \t]+/g, ' ').trim();
 }
+function fillText(key, p) {
+  if (!key) return '';   // "Write my own"
+  return mergeText(versionFor(key, p)?.text ?? TEXTCFG?.templates?.[key]?.text, p);
+}
+const versionTag = (key, p) => { const v = versionFor(key, p); return v ? `<span class="tag" title="This message is being tested. Send it as written to keep the results fair.">🧪 Version ${esc(v.letter)}</span>` : ''; };
 function suggestKey(p, sent) {
   if (p.stage === 'met' && TEXTCFG?.templates?.thanks) return 'thanks';
   if (isExp(p) && TEXTCFG?.templates?.experienced) return 'experienced';
@@ -620,6 +632,7 @@ function textBoxHtml(p, touches) {
     ${off ? '' : why ? `<p class="small muted">${esc(why)}</p>` : `
       <p class="small" style="margin:0 0 6px">${esc(limitLine(L))}</p>
       <div class="chips" id="tx-tpl"><button class="chip ${key === '' ? 'on' : ''}" data-v="">✏️ Write my own</button>${Object.entries(TEXTCFG.templates).map(([k, t]) => `<button class="chip ${k === key ? 'on' : ''}" data-v="${k}">${esc(t.label)}</button>`).join('')}</div>
+      <div id="tx-ver" class="small" style="margin:2px 0 4px">${versionTag(key, p)}</div>
       <textarea id="tx-body" rows="4" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:7px">${esc(fillText(key, p))}</textarea>
       <div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap"><button class="btn primary sm" id="tx-send" onclick="sendOneText()">Send text</button>
         <span class="small" id="tx-block" style="color:#B42318" hidden></span>
@@ -630,14 +643,15 @@ function wireTextBox(p) {
   const tpl = document.getElementById('tx-tpl'); if (!tpl) return;
   const body = document.getElementById('tx-body'), len = document.getElementById('tx-len');
   const upd = () => { len.textContent = `${body.value.length} characters`; };
-  tpl.onclick = e => { const b = e.target.closest('.chip'); if (!b) return; tpl.querySelectorAll('.chip').forEach(c => c.classList.remove('on')); b.classList.add('on'); body.value = fillText(b.dataset.v, p); upd(); updateSendState(); if (!b.dataset.v) body.focus(); };
+  tpl.onclick = e => { const b = e.target.closest('.chip'); if (!b) return; tpl.querySelectorAll('.chip').forEach(c => c.classList.remove('on')); b.classList.add('on'); body.value = fillText(b.dataset.v, p); document.getElementById('tx-ver').innerHTML = versionTag(b.dataset.v, p); upd(); updateSendState(); if (!b.dataset.v) body.focus(); };
   body.oninput = upd; upd(); updateSendState();
 }
 async function sendOneText() {
   const body = document.getElementById('tx-body').value.trim();
   if (!body) return toast('Write the message first.');
   try {
-    await Auth.api(`/recruit-pipeline/prospects/${CURRENT.id}/text`, { method: 'POST', body: { body, template: chipVal('tx-tpl') || null } });
+    const template = chipVal('tx-tpl') || null;
+    await Auth.api(`/recruit-pipeline/prospects/${CURRENT.id}/text`, { method: 'POST', body: { body, template, variantId: versionFor(template, CURRENT)?.id || null } });
     toast('Text sent'); afterChange();
   } catch (e) { toast(e.message); }
 }
@@ -658,6 +672,7 @@ async function renderTexts() {
   try {
     const d = await Auth.api(`/recruit-pipeline/texts${TEXTS_OWNER ? `?owner=${TEXTS_OWNER}` : ''}`);
     TEXTCFG = { ...(TEXTCFG || {}), ...d.config, footer: TEXTCFG?.footer || "If you don't want to hear from me any further, feel free to respond STOP and I'll leave you alone.", maxPerDay: TEXTCFG?.maxPerDay || 3 };
+    for (const p of d.due) PVARIANTS[p.id] = p.variants || {};
     const unanswered = d.conversations.filter(c => c.waiting ?? c.last_direction === 'in');
     v.innerHTML = `<div class="controls">
         <div class="control"><label for="tx-owner">Whose</label><select id="tx-owner" onchange="TEXTS_OWNER=this.value;renderTexts()">
@@ -679,6 +694,7 @@ async function renderTexts() {
             <div class="who" style="cursor:default"><div class="name"><a href="#" onclick="openProspect(${p.id}, 'text');return false">${esc(p.full_name)}</a> ${p.hot ? '<span class="tag hot">Hot</span>' : ''}</div>
               <div class="meta">${esc(p.next_action || '')} · ${telLink(p.phone_e164)}${p.texts_sent ? ` · ${p.texts_sent} sent before${p.texts_unanswered ? ` (${p.texts_unanswered} of 3 without a reply)` : ''}` : ' · first text'}${p.owner_name ? ` · ${esc(p.owner_name)}` : ''}</div>
               <select class="tx-tpl-pick" data-id="${p.id}" style="margin:6px 0;padding:4px;border:1px solid var(--border);border-radius:6px">${Object.entries(TEXTCFG.templates).map(([k, t]) => `<option value="${k}" ${k === p.suggested ? 'selected' : ''}>${esc(t.label)}${(p.templates_used || []).includes(k) ? ' (already sent)' : ''}</option>`).join('')}</select>
+              <span class="tx-ver small" data-id="${p.id}">${versionTag(p.suggested, p)}</span>
               <textarea class="tx-draft" data-id="${p.id}" rows="3" style="width:100%;padding:6px;border:1px solid var(--border);border-radius:7px">${esc(fillText(p.suggested, p))}</textarea></div></div>`).join('')}
           <div style="margin-top:8px">${d.config.ready ? '<button class="btn primary" id="tx-send-all" onclick="sendTicked()">Send the ticked texts</button>'
             : '<button class="btn" disabled>Sending is off — texting is not live yet</button>'}</div>`
@@ -693,13 +709,16 @@ async function renderTexts() {
     const byId = Object.fromEntries(d.due.map(p => [p.id, p]));
     document.querySelectorAll('.tx-tpl-pick').forEach(s => s.onchange = () => {
       document.querySelector(`.tx-draft[data-id="${s.dataset.id}"]`).value = fillText(s.value, byId[s.dataset.id]);
+      document.querySelector(`.tx-ver[data-id="${s.dataset.id}"]`).innerHTML = versionTag(s.value, byId[s.dataset.id]);
     });
   } catch (e) { v.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 async function sendTicked() {
-  const items = [...document.querySelectorAll('.tx-pick:checked')].map(c => ({
-    id: +c.dataset.id, body: document.querySelector(`.tx-draft[data-id="${c.dataset.id}"]`).value.trim(),
-    template: document.querySelector(`.tx-tpl-pick[data-id="${c.dataset.id}"]`).value })).filter(i => i.body);
+  const items = [...document.querySelectorAll('.tx-pick:checked')].map(c => {
+    const template = document.querySelector(`.tx-tpl-pick[data-id="${c.dataset.id}"]`).value;
+    return { id: +c.dataset.id, body: document.querySelector(`.tx-draft[data-id="${c.dataset.id}"]`).value.trim(),
+      template, variantId: PVARIANTS[c.dataset.id]?.[template] || null };
+  }).filter(i => i.body);
   if (!items.length) return toast('Tick at least one person.');
   if (!confirm(`Send ${items.length} text${items.length === 1 ? '' : 's'} now?`)) return;
   const b = document.getElementById('tx-send-all'); b.disabled = true; b.textContent = 'Sending…';
@@ -1055,8 +1074,37 @@ async function renderReports() {
         </tbody></table></div>
         <p class="small muted" style="margin-top:6px">"Joined us" includes people the old sheet marked hired, back to 2009. Response rates by letter, text and email come with the sequence.</p></div>
       ${d.prospectsElsewhere.length ? `<div class="box"><h3>Where our prospects went instead — licensed ${esc(span)}</h3><div class="tbl-wrap"><table><tbody>
-        ${d.prospectsElsewhere.map(e => `<tr><td>${esc(e.name)}</td><td class="num">${e.n}</td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
+        ${d.prospectsElsewhere.map(e => `<tr><td>${esc(e.name)}</td><td class="num">${e.n}</td></tr>`).join('')}</tbody></table></div></div>` : ''}
+      <div id="ab-report"></div>`;
+    renderAbReport();
   } catch (e) { body.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
+// ── Text A/B tests: results (Reports) ───────────────────────────────────────
+let AB_EXACT = false, AB = null;
+async function loadAb() { AB = await Auth.api('/recruit-pipeline/reports/text-tests' + (AB_EXACT ? '?exact=1' : '')); return AB; }
+function abTable(t) {
+  const best = t.versions.filter(x => !x.removed && x.rate != null).reduce((m, x) => (m == null || x.rate > m ? x.rate : m), null);
+  return `<div class="tbl-wrap"><table><thead><tr><th>Version</th><th class="num">Sent</th><th class="num">Delivered</th><th class="num">Texted back</th><th class="num">Called</th><th class="num">Responded</th><th class="num">STOP</th><th class="num">Still waiting</th></tr></thead><tbody>
+    ${t.versions.map(x => `<tr${x.removed ? ' class="muted"' : ''}><td><b>${esc(x.letter)}</b>${x.removed ? ' <span class="small">(removed)</span>' : ''}<div class="small muted" style="max-width:420px;white-space:normal">${esc(x.text)}</div>${x.edited ? `<div class="small muted">${x.edited} changed before sending</div>` : ''}</td>
+      <td class="num">${x.sent}</td><td class="num">${x.delivered}</td><td class="num">${x.texted_back}</td><td class="num">${x.called}</td>
+      <td class="num"${x.rate != null && x.rate === best && t.versions.length > 1 ? ' style="font-weight:700"' : ''}>${x.rate == null ? '—' : `${x.rate}%`}<div class="small muted">${x.responded} of ${x.finished}</div></td>
+      <td class="num">${x.stopped}</td><td class="num">${x.waiting}</td></tr>`).join('')}</tbody></table></div>`;
+}
+async function renderAbReport() {
+  const el = document.getElementById('ab-report'); if (!el) return;
+  try {
+    const d = await loadAb();
+    if (!d.ready) { el.innerHTML = '<div class="box"><h3>Text A/B tests</h3><p class="small muted">Not set up in the database yet.</p></div>'; return; }
+    el.innerHTML = `<div class="box"><h3>Text A/B tests</h3>
+      <p class="small muted" style="margin-bottom:6px">A text counts as answered when the person texts back or calls the recruiting number within ${d.responseDays} days, before our next text to them. Texts sent less than ${d.responseDays} days ago with no answer yet are "still waiting" and left out of the rate. Start or end a test on the Settings tab.</p>
+      <label class="small" style="display:block;margin-bottom:8px"><input type="checkbox" ${AB_EXACT ? 'checked' : ''} onchange="AB_EXACT=this.checked;renderAbReport()"> Only count texts sent exactly as written</label>
+      ${d.tests.length ? d.tests.map(t => `<div style="margin-bottom:14px"><div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b>${esc(t.label)}</b>
+          <span class="tag ${t.running ? 'stage-joined' : ''}">${t.running ? 'Running' : 'Ended'}</span>
+          <span class="small muted">${t.startedAt ? `since ${fmtDate(t.startedAt)}` : ''}${t.endedAt ? ` to ${fmtDate(t.endedAt)}` : ''}</span></div>
+        <p class="small" style="margin:4px 0">${esc(t.verdict)}</p>${abTable(t)}</div>`).join('')
+        : '<p class="small muted">No tests yet. On the Settings tab, choose "Test another version" under a message.</p>'}</div>`;
+  } catch (e) { el.innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 
 // ── Settings: letters and zip routing ───────────────────────────────────────
@@ -1064,7 +1112,10 @@ let ZIPS = [], LETTERS = null;
 async function renderSettings() {
   const v = document.getElementById('view');
   v.innerHTML = '<div class="loading">Loading…</div>';
-  try { [ZIPS, LETTERS, TEXTCFG] = await Promise.all([Auth.api('/recruit-pipeline/zip-routing'), Auth.api('/recruit-pipeline/settings/letters'), Auth.api('/recruit-pipeline/texts/config')]); }
+  try {
+    [ZIPS, LETTERS, TEXTCFG] = await Promise.all([Auth.api('/recruit-pipeline/zip-routing'), Auth.api('/recruit-pipeline/settings/letters'), Auth.api('/recruit-pipeline/texts/config')]);
+    AB_EXACT = false; AB = TEXTCFG.abReady ? await loadAb().catch(() => null) : null;
+  }
   catch (e) { v.innerHTML = `<div class="err">${esc(e.message)}</div>`; return; }
   drawZips();
 }
@@ -1097,14 +1148,91 @@ function textingBox() {
     <!-- Twilio setup, kept out of sight now that the number is working (John Adams, 2026-12-13) -->
     <input type="hidden" id="tc-sid" value="${esc(c.serviceSid || '')}">
     <p class="small muted" style="margin-bottom:8px">Templates — merge fields: ${c.fields.map(f => `<code>{{${f}}}</code>`).join(' ')}. <code>{{sender_first}}</code> is whoever sends it.</p>
-    ${Object.entries(c.templates).map(([k, t]) => `<div class="control" style="margin-bottom:8px"><label for="tc-t-${k}">${esc(t.label)}</label>
+    ${Object.entries(c.templates).map(([k, t]) => t.variants ? abCard(k, t, can) : `<div class="control" style="margin-bottom:8px"><label for="tc-t-${k}">${esc(t.label)}</label>
       <textarea id="tc-t-${k}" rows="3" ${dis}>${esc(t.text)}</textarea>
-      ${can ? `<a href="#" class="small" onclick="document.getElementById('tc-t-${k}').value=TEXTCFG.templates['${k}'].default;return false">Put back the original wording</a>` : ''}</div>`).join('')}
+      <div class="small">${can ? `<a href="#" onclick="document.getElementById('tc-t-${k}').value=TEXTCFG.templates['${k}'].default;return false">Put back the original wording</a>` : ''}
+        ${can && c.abReady ? ` · <a href="#" onclick="openAbEditor('${k}');return false">🧪 Test another version</a>` : ''}</div>
+      <div id="ab-ed-${k}"></div></div>`).join('')}
     ${can ? '<button class="btn primary" onclick="saveTexting()">Save texting</button>' : '<p class="small muted">Only managers can change texting.</p>'}
   </div>`;
 }
+// ── Text A/B tests: running them (Settings) ─────────────────────────────────
+function abCard(k, t, can) {
+  const test = AB?.tests?.find(x => x.running && x.template === k);
+  const stat = id => test?.versions.find(v => v.id === id);
+  return `<div class="box" style="margin-bottom:10px;border-color:var(--ws-gold)">
+    <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b>${esc(t.label)}</b><span class="tag">🧪 Testing ${t.variants.length} versions</span></div>
+    <p class="small muted" style="margin:4px 0 8px">Each recruit gets one version, always the same one, so the versions reach similar people.${test ? ` ${esc(test.verdict)}` : ''}</p>
+    ${t.variants.map(v => { const s = stat(v.id) || { sent: 0, responded: 0, finished: 0, rate: null, stopped: 0 };
+      return `<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--border)">
+        <div style="font:700 18px var(--ws-font-mono, monospace);min-width:28px">${esc(v.letter)}</div>
+        <div style="flex:1;min-width:0"><div id="ab-txt-${v.id}" style="white-space:pre-wrap">${esc(v.text)}</div>
+          <div class="small muted" style="margin-top:3px">Sent ${s.sent} · ${s.rate == null ? 'no answers counted yet' : `${s.rate}% answered (${s.responded} of ${s.finished})`}${s.stopped ? ` · ${s.stopped} STOP` : ''}</div></div>
+        ${can ? `<div style="display:flex;flex-direction:column;gap:4px">
+          <button class="btn sm primary" onclick="abKeep(${v.id}, '${esc(v.letter)}', '${k}')">Keep this one</button>
+          ${!s.sent ? `<button class="btn sm" onclick="abEditVersion(${v.id}, '${k}')">Edit</button>` : ''}
+          <button class="btn sm" onclick="abRemove(${v.id}, '${esc(v.letter)}', ${t.variants.length})">Remove</button></div>` : ''}
+      </div><div id="ab-ved-${v.id}"></div>`; }).join('')}
+    ${can ? `<div style="border-top:1px solid var(--border);padding-top:8px"><a href="#" class="small" onclick="openAbEditor('${k}');return false">+ Add another version</a></div><div id="ab-ed-${k}"></div>` : ''}
+  </div>`;
+}
+const SAMPLE_RECRUIT = { id: 0, first_name: 'Jamie', full_name: 'Jamie Rivera', office_phrase: 'in DeLand' };
+function abEditorHtml(idp, start, saveLabel, onSave, onCancel) {
+  return `<div class="box" style="margin-top:6px;background:var(--ws-bg-soft, #f7f8fa)">
+    <div class="small" style="margin-bottom:4px">Insert: ${TEXTCFG.fields.map(f => `<button class="btn sm" type="button" onclick="abInsert('${idp}', '{{${f}}}')">${f.replace(/_/g, ' ')}</button>`).join(' ')}</div>
+    <textarea id="${idp}-body" rows="4" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:7px" oninput="abPreview('${idp}')">${esc(start)}</textarea>
+    <div class="small muted" id="${idp}-len"></div>
+    <div class="small" style="margin-top:6px"><b>How it reads</b> (to Jamie Rivera, sent by you):</div>
+    <div class="bubble out" id="${idp}-prev" style="margin:4px 0 8px;max-width:520px"></div>
+    <div style="display:flex;gap:8px"><button class="btn sm primary" onclick="${onSave}">${saveLabel}</button><button class="btn sm" onclick="${onCancel}">Cancel</button></div>
+  </div>`;
+}
+function abInsert(idp, tok) {
+  const el = document.getElementById(`${idp}-body`), a = el.selectionStart ?? el.value.length, b = el.selectionEnd ?? a;
+  el.value = el.value.slice(0, a) + tok + el.value.slice(b); el.focus(); el.selectionStart = el.selectionEnd = a + tok.length; abPreview(idp);
+}
+function abPreview(idp) {
+  const t = document.getElementById(`${idp}-body`).value, max = TEXTCFG.maxLength || 480;
+  document.getElementById(`${idp}-prev`).textContent = mergeText(t, SAMPLE_RECRUIT) || ' ';
+  const n = t.length; document.getElementById(`${idp}-len`).innerHTML = `${n} characters${n > max ? ` — <span style="color:var(--red)">too long (${max} at most)</span>` : n > 160 ? ' · longer than one text segment (160), which is fine' : ''}`;
+}
+function openAbEditor(k) {
+  const t = TEXTCFG.templates[k], host = document.getElementById(`ab-ed-${k}`);
+  if (host.innerHTML) { host.innerHTML = ''; return; }
+  const start = t.variants ? t.variants[0].text : (document.getElementById(`tc-t-${k}`)?.value || t.text);
+  host.innerHTML = `<p class="small" style="margin:6px 0 0">${t.variants ? 'Write the new version. It joins the test now.' : `The current wording becomes <b>version A</b>. Change this copy into <b>version B</b>; from then on, half the recruits get each.`}</p>`
+    + abEditorHtml(`abn-${k}`, start, t.variants ? 'Add this version' : 'Start the test', `abAdd('${k}')`, `document.getElementById('ab-ed-${k}').innerHTML=''`);
+  abPreview(`abn-${k}`); document.getElementById(`abn-${k}-body`).focus();
+}
+async function abAdd(k) {
+  const body = document.getElementById(`abn-${k}-body`).value.trim();
+  try { const r = await Auth.api('/recruit-pipeline/texts/variants', { method: 'POST', body: { template: k, body } }); toast(`Version ${r.letter} added`); renderSettings(); }
+  catch (e) { toast(e.message); }
+}
+function abEditVersion(id, k) {
+  const host = document.getElementById(`ab-ved-${id}`);
+  if (host.innerHTML) { host.innerHTML = ''; return; }
+  const v = TEXTCFG.templates[k].variants.find(x => x.id === id);
+  host.innerHTML = abEditorHtml(`abe-${id}`, v.text, 'Save', `abSaveVersion(${id})`, `document.getElementById('ab-ved-${id}').innerHTML=''`);
+  abPreview(`abe-${id}`);
+}
+async function abSaveVersion(id) {
+  try { await Auth.api(`/recruit-pipeline/texts/variants/${id}`, { method: 'PUT', body: { body: document.getElementById(`abe-${id}-body`).value.trim() } }); toast('Saved'); renderSettings(); }
+  catch (e) { toast(e.message); }
+}
+async function abKeep(id, letter, k) {
+  if (!confirm(`End the test and keep version ${letter}? Its wording becomes the "${TEXTCFG.templates[k].label}" message for everyone. The results stay on the Reports tab.`)) return;
+  try { await Auth.api(`/recruit-pipeline/texts/variants/${id}/keep`, { method: 'POST' }); toast(`Test ended — version ${letter} kept`); renderSettings(); }
+  catch (e) { toast(e.message); }
+}
+async function abRemove(id, letter, n) {
+  if (!confirm(n > 2 ? `Take version ${letter} out of the test?` : `Take version ${letter} out? With one version left, the test ends and that version becomes the message.`)) return;
+  try { const r = await Auth.api(`/recruit-pipeline/texts/variants/${id}/remove`, { method: 'POST' }); toast(r.ended ? `Test ended — version ${r.kept} kept` : `Version ${letter} removed`); renderSettings(); }
+  catch (e) { toast(e.message); }
+}
 async function saveTexting() {
-  const templates = Object.fromEntries(Object.keys(TEXTCFG.templates).map(k => [k, document.getElementById(`tc-t-${k}`).value]));
+  // A message under test has no box here; it changes through its test
+  const templates = Object.fromEntries(Object.keys(TEXTCFG.templates).filter(k => document.getElementById(`tc-t-${k}`)).map(k => [k, document.getElementById(`tc-t-${k}`).value]));
   try {
     const live = document.getElementById('tc-live').checked;
     if (live && !TEXTCFG.live && !confirm('Turn texting on? Texts sent from the tool will go out to prospects.')) return;
